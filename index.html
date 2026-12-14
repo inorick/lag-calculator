@@ -256,6 +256,30 @@
       margin: 4px 0 0;
     }
 
+    .load-preset-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 2px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .load-preset-btn:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .load-preset-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
     .workload-rows {
       display: flex;
       flex-direction: column;
@@ -602,6 +626,13 @@
           <div class="field-label">
             <span>Simulated Game Workload</span>
             <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">13.0 ms total</span>
+          </div>
+          <div class="seg-grid cols-5" role="group" aria-label="Workload Presets">
+            <button class="load-preset-btn" data-load-preset="indie" data-active="false" title="Indie / 2D: 2.5 ms CPU + 3.5 ms GPU (~233 FPS)">Indie</button>
+            <button class="load-preset-btn" data-load-preset="light" data-active="false" title="Light 3D: 3.5 ms CPU + 6.5 ms GPU (~137 FPS)">Light</button>
+            <button class="load-preset-btn" data-load-preset="mid" data-active="true" title="Mid 3D: 4.5 ms CPU + 8.5 ms GPU (~108 FPS)">Mid</button>
+            <button class="load-preset-btn" data-load-preset="heavy" data-active="false" title="Heavy 3D (GPU-limited): 5.5 ms CPU + 13.5 ms GPU (~70 FPS)">Heavy</button>
+            <button class="load-preset-btn" data-load-preset="cpu" data-active="false" title="CPU-limited: 14.0 ms CPU + 5.5 ms GPU (~68 FPS)">CPU</button>
           </div>
           <div class="workload-rows">
             <div class="workload-row">
@@ -1033,6 +1064,22 @@
       return ((x - LEFT_X) / PLOT_W) * currentMaxMs;
     }
 
+    const WORKLOAD_PRESETS = {
+      indie: { cpuMs: 2.5,  gpuMs: 3.5 },
+      light: { cpuMs: 3.5,  gpuMs: 6.5 },
+      mid:   { cpuMs: 4.5,  gpuMs: 8.5 },
+      heavy: { cpuMs: 5.5,  gpuMs: 13.5 },
+      cpu:   { cpuMs: 14.0, gpuMs: 5.5 }
+    };
+
+    function syncWorkloadPresetButtons() {
+      document.querySelectorAll('.load-preset-btn').forEach(btn => {
+        const p = WORKLOAD_PRESETS[btn.dataset.loadPreset];
+        const match = p && Math.abs(state.cpuMs - p.cpuMs) < 0.05 && Math.abs(state.gpuMs - p.gpuMs) < 0.05;
+        btn.dataset.active = match ? 'true' : 'false';
+      });
+    }
+
     function syncButtonsFromState() {
       document.querySelectorAll('.seg-btn').forEach(btn => {
         const g = btn.dataset.group;
@@ -1043,6 +1090,7 @@
       document.getElementById('cpu-input').value = state.cpuMs.toFixed(1);
       document.getElementById('gpu-slider').value = String(Math.min(35, Math.max(1, state.gpuMs)));
       document.getElementById('gpu-input').value = state.gpuMs.toFixed(1);
+      syncWorkloadPresetButtons();
       document.getElementById('press-slider').value = String(state.pressMs);
     }
 
@@ -1061,6 +1109,7 @@
       document.getElementById('load-tier').textContent = `${totalRenderMs.toFixed(1)} ms total`;
       document.getElementById('load-readout').textContent =
         `Uncapped max ~${maxHwFps} FPS • ${limiterTag}`;
+      syncWorkloadPresetButtons();
 
       document.getElementById('press-readout').textContent = `t = ${state.pressMs.toFixed(1)} ms`;
       document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
@@ -1539,6 +1588,17 @@
     }
     bindWorkloadControl('cpu-slider', 'cpu-input', 'cpuMs', 25, 50);
     bindWorkloadControl('gpu-slider', 'gpu-input', 'gpuMs', 35, 60);
+
+    document.querySelectorAll('.load-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = WORKLOAD_PRESETS[btn.dataset.loadPreset];
+        if (!p) return;
+        state.cpuMs = p.cpuMs;
+        state.gpuMs = p.gpuMs;
+        syncButtonsFromState();
+        render();
+      });
+    });
 
     // Slider & SVG click/drag
     const slider = document.getElementById('press-slider');
