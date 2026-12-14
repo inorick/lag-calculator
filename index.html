@@ -423,6 +423,64 @@
       font-size: 12px;
     }
 
+    .tip-block {
+      cursor: help;
+      transition: filter 100ms ease;
+    }
+
+    .tip-block:hover {
+      filter: brightness(1.14);
+    }
+
+    #block-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 60;
+      pointer-events: none;
+      max-width: 260px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text);
+    }
+
+    .tip-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 2px;
+    }
+
+    .tip-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+
+    .tip-dur {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .tip-range {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .tip-desc {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -599,7 +657,7 @@
           <span class="legend-item"><span class="swatch" style="background: var(--error)"></span>FIFO Queue</span>
           <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>LG C1 Scanout</span>
         </div>
-        <span>Click or drag graph to move button press</span>
+        <span>Hover/tap any block for timing • Drag graph to move press</span>
       </div>
 
       <div class="svg-scroll">
@@ -633,6 +691,8 @@
     </footer>
 
   </div>
+
+  <div id="block-tooltip" class="hidden" role="tooltip"></div>
 
   <script>
     const LOADS = {
@@ -866,6 +926,19 @@
       return el;
     }
 
+    function tipAttrs(title, durMs, startMs, endMs, color, desc) {
+      return {
+        class: 'tip-block',
+        'data-tip-title': title,
+        'data-tip-dur': `${durMs.toFixed(1)} ms`,
+        'data-tip-range': startMs === endMs
+          ? `at t = ${startMs.toFixed(1)} ms`
+          : `t = ${startMs.toFixed(1)} → ${endMs.toFixed(1)} ms`,
+        'data-tip-color': color,
+        'data-tip-desc': desc
+      };
+    }
+
     let currentMaxMs = 185;
 
     function xForMs(ms) {
@@ -1009,11 +1082,12 @@
             const x2 = xForMs(res.poll);
             lanesG.appendChild(svgEl('rect', {
               x: x1, y: barY + 2, width: Math.max(1, x2 - x1), height: barH - 4, rx: 3,
-              fill: 'url(#poll-hatch)', stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'stroke-opacity': 0.7
+              fill: 'url(#poll-hatch)', stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'stroke-opacity': 0.7,
+              ...tipAttrs('Wait for Input Poll', res.pollWait, state.pressMs, res.poll, 'var(--muted)', 'Button event sits in OS queue until the game loop begins the next frame.')
             }));
             if (x2 - x1 > 58) {
               lanesG.appendChild(svgEl('text', {
-                x: (x1 + x2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': '12'
+                x: (x1 + x2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': '12', 'pointer-events': 'none'
               }, `Wait ${res.pollWait.toFixed(1)}ms`));
             }
           }
@@ -1022,10 +1096,11 @@
           const cx2 = xForMs(res.cpuEnd);
           lanesG.appendChild(svgEl('rect', {
             x: cx1, y: barY + 1, width: Math.max(4, cx2 - cx1), height: barH - 2, rx: 4,
-            fill: 'var(--cpu)', 'fill-opacity': 0.9
+            fill: 'var(--cpu)', 'fill-opacity': 0.9,
+            ...tipAttrs('CPU Simulation', res.cpu, res.poll, res.cpuEnd, 'var(--cpu)', 'Game polls input, updates physics/logic, and submits GPU draw commands.')
           }));
           lanesG.appendChild(svgEl('text', {
-            x: cx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+            x: cx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
           }, `Poll @ ${res.poll.toFixed(1)}ms → CPU (${res.cpu.toFixed(1)}ms)`));
         }
 
@@ -1035,20 +1110,22 @@
             const q2 = xForMs(res.gpuStart);
             lanesG.appendChild(svgEl('rect', {
               x: q1, y: barY + 3, width: Math.max(2, q2 - q1), height: barH - 6, rx: 3,
-              fill: 'var(--warning)', 'fill-opacity': 0.5
+              fill: 'var(--warning)', 'fill-opacity': 0.5,
+              ...tipAttrs('GPU Render Queue', res.gpuQueueDelay, res.cpuEnd, res.gpuStart, 'var(--warning)', 'Commands wait behind the previous frame while GPU is saturated (~99% load).')
             }));
           }
           const gx1 = xForMs(res.gpuStart);
           const gx2 = xForMs(res.gpuEnd);
           lanesG.appendChild(svgEl('rect', {
             x: gx1, y: barY + 1, width: Math.max(4, gx2 - gx1), height: barH - 2, rx: 4,
-            fill: 'var(--gpu)', 'fill-opacity': 0.9
+            fill: 'var(--gpu)', 'fill-opacity': 0.9,
+            ...tipAttrs('GPU Render', res.gpu, res.gpuStart, res.gpuEnd, 'var(--gpu)', 'GPU rasterizes and shades the frame into a swapchain buffer.')
           }));
           const gpuLabel = res.gpuQueueDelay > 0.3
             ? `GPU queue +${res.gpuQueueDelay.toFixed(1)}ms → Render (${res.gpu.toFixed(1)}ms)`
             : `GPU Render (${res.gpu.toFixed(1)}ms) • done @ ${res.gpuEnd.toFixed(1)}ms`;
           lanesG.appendChild(svgEl('text', {
-            x: gx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+            x: gx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
           }, gpuLabel));
         }
 
@@ -1056,9 +1133,12 @@
           const sx1 = xForMs(res.gpuEnd);
           const sx2 = xForMs(res.flip);
           if (res.fifoWait > 0.3) {
+            const fifoTitle = res.fifoCause === 'gamescope' ? 'Gamescope FIFO Backlog' : 'VSync FIFO Backlog';
+            const fifoDesc = `Frame waits behind ${res.fifoFrames} already-queued older frame${res.fifoFrames > 1 ? 's' : ''} in the FIFO swapchain.`;
             lanesG.appendChild(svgEl('rect', {
               x: sx1, y: barY + 1, width: Math.max(3, sx2 - sx1), height: barH - 2, rx: 4,
-              fill: 'url(#fifo-stripes)', stroke: 'var(--error)', 'stroke-width': 1.3
+              fill: 'url(#fifo-stripes)', stroke: 'var(--error)', 'stroke-width': 1.3,
+              ...tipAttrs(fifoTitle, res.fifoWait, res.gpuEnd, res.flip, 'var(--error)', fifoDesc)
             }));
             for (let f = 1; f <= res.fifoFrames; f++) {
               const slotT = res.flip - f * res.fifoInterval;
@@ -1066,7 +1146,7 @@
                 const dx = xForMs(slotT);
                 lanesG.appendChild(svgEl('line', {
                   x1: dx, y1: barY + 1, x2: dx, y2: barY + barH - 1,
-                  stroke: 'var(--error)', 'stroke-width': 1, 'stroke-dasharray': '3 2'
+                  stroke: 'var(--error)', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'pointer-events': 'none'
                 }));
               }
             }
@@ -1075,28 +1155,36 @@
               : `VSync FIFO Queue: ${res.fifoFrames} frame${res.fifoFrames > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`;
             if (sx2 - sx1 > 210) {
               lanesG.appendChild(svgEl('text', {
-                x: (sx1 + sx2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': '12', 'font-weight': '600'
+                x: (sx1 + sx2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': '12', 'font-weight': '600', 'pointer-events': 'none'
               }, label));
             } else {
               lanesG.appendChild(svgEl('text', {
-                x: Math.min(RIGHT_X - 210, sx2 + 6), y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'font-weight': '600'
+                x: Math.min(RIGHT_X - 210, sx2 + 6), y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'font-weight': '600', 'pointer-events': 'none'
               }, label));
             }
           } else if (res.vblankWait > 0.3) {
             lanesG.appendChild(svgEl('rect', {
               x: sx1, y: barY + 1, width: Math.max(3, sx2 - sx1), height: barH - 2, rx: 4,
-              fill: 'var(--warning)', 'fill-opacity': 0.82
+              fill: 'var(--warning)', 'fill-opacity': 0.82,
+              ...tipAttrs('Wait for VBlank', res.vblankWait, res.gpuEnd, res.flip, 'var(--warning)', 'Finished frame waits for the next display refresh boundary to flip tear-free.')
             }));
             lanesG.appendChild(svgEl('text', {
-              x: sx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+              x: sx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
             }, `Wait for VBlank (+${res.vblankWait.toFixed(1)}ms) → Flip @ ${res.flip.toFixed(1)}ms`));
           } else {
-            lanesG.appendChild(svgEl('circle', { cx: sx1, cy: barY + barH / 2, r: 5, fill: 'var(--success)' }));
+            lanesG.appendChild(svgEl('circle', {
+              cx: sx1, cy: barY + barH / 2, r: 7, fill: 'var(--success)',
+              ...tipAttrs(
+                res.tears ? 'Immediate Async Flip' : 'Instant VRR Flip',
+                0, res.flip, res.flip, 'var(--success)',
+                res.tears ? 'DRM_MODE_PAGE_FLIP_ASYNC flips immediately mid-scanout (0 ms wait, causes tearing).' : 'TV starts scanning out the instant GPU finishes (0 ms vblank wait, tear-free).'
+              )
+            }));
             const instantTag = res.tears
               ? '0 ms wait — Immediate async flip (tears mid-scanout!)'
               : `0 ms wait — Instant VRR flip @ ${res.flip.toFixed(1)}ms`;
             lanesG.appendChild(svgEl('text', {
-              x: sx1 + 10, y: barY + 19, fill: 'var(--success)', 'font-size': '12', 'font-weight': '600'
+              x: sx1 + 11, y: barY + 19, fill: 'var(--success)', 'font-size': '12', 'font-weight': '600', 'pointer-events': 'none'
             }, instantTag));
           }
         }
@@ -1106,23 +1194,31 @@
           const tx2 = xForMs(res.scanStart + res.scanDur);
           lanesG.appendChild(svgEl('rect', {
             x: tx1, y: barY + 1, width: Math.max(4, tx2 - tx1), height: barH - 2, rx: 4,
-            fill: 'var(--success)', 'fill-opacity': 0.88
+            fill: 'var(--success)', 'fill-opacity': 0.88,
+            ...tipAttrs(
+              'LG C1 Scanout',
+              res.scanDur,
+              res.scanStart,
+              res.scanStart + res.scanDur,
+              'var(--success)',
+              `Full top-to-bottom sweep (${res.scanDur.toFixed(1)} ms) after ${TV_PROC_MS.toFixed(1)} ms TV processing. Screen midpoint reached in +${(TV_PROC_MS + res.scanDur * 0.5).toFixed(1)} ms.`
+            )
           }));
           const midX = xForMs(res.mid);
           lanesG.appendChild(svgEl('circle', {
             cx: midX, cy: barY + barH / 2, r: 4.5,
-            fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5
+            fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5, 'pointer-events': 'none'
           }));
           const tvLabel = res.tears
             ? `⚡ Mid-screen tear • midpoint @ ${res.mid.toFixed(1)}ms`
             : `Visible midpoint @ ${res.mid.toFixed(1)}ms`;
           if (RIGHT_X - tx2 > 190) {
             lanesG.appendChild(svgEl('text', {
-              x: tx2 + 8, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+              x: tx2 + 8, y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
             }, tvLabel));
           } else {
             lanesG.appendChild(svgEl('text', {
-              x: tx1 - 8, y: barY + 19, 'text-anchor': 'end', fill: 'var(--text)', 'font-size': '12'
+              x: tx1 - 8, y: barY + 19, 'text-anchor': 'end', fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
             }, tvLabel));
           }
         }
@@ -1181,24 +1277,26 @@
         }));
 
         const segs = [
-          { a: state.pressMs, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)' },
-          { a: pinRes.poll, b: pinRes.cpuEnd, fill: 'var(--cpu)' },
-          { a: pinRes.gpuStart, b: pinRes.gpuEnd, fill: 'var(--gpu)' },
-          { a: pinRes.gpuEnd, b: pinRes.flip, fill: pinRes.fifoWait > 0 ? 'url(#fifo-stripes)' : 'var(--warning)' },
-          { a: pinRes.scanStart, b: pinRes.scanStart + pinRes.scanDur, fill: 'var(--success)' }
+          { label: 'Baseline (A) • Wait for Poll', a: state.pressMs, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)', color: 'var(--muted)' },
+          { label: 'Baseline (A) • CPU Sim', a: pinRes.poll, b: pinRes.cpuEnd, fill: 'var(--cpu)', color: 'var(--cpu)' },
+          { label: 'Baseline (A) • GPU Queue', a: pinRes.cpuEnd, b: pinRes.gpuStart, fill: 'var(--warning)', color: 'var(--warning)' },
+          { label: 'Baseline (A) • GPU Render', a: pinRes.gpuStart, b: pinRes.gpuEnd, fill: 'var(--gpu)', color: 'var(--gpu)' },
+          { label: pinRes.fifoWait > 0 ? 'Baseline (A) • FIFO Queue' : 'Baseline (A) • VBlank Wait', a: pinRes.gpuEnd, b: pinRes.flip, fill: pinRes.fifoWait > 0 ? 'url(#fifo-stripes)' : 'var(--warning)', color: pinRes.fifoWait > 0 ? 'var(--error)' : 'var(--warning)' },
+          { label: 'Baseline (A) • LG C1 Scanout', a: pinRes.scanStart, b: pinRes.scanStart + pinRes.scanDur, fill: 'var(--success)', color: 'var(--success)' }
         ];
         segs.forEach(s => {
           if (s.b - s.a > 0.3) {
             lanesG.appendChild(svgEl('rect', {
               x: xForMs(s.a), y: pbarY + 2, width: Math.max(2, xForMs(s.b) - xForMs(s.a)), height: pbarH - 4, rx: 2,
               fill: s.fill, 'fill-opacity': 0.65,
-              stroke: s.stroke || 'none', 'stroke-width': s.stroke ? 1 : 0
+              stroke: s.stroke || 'none', 'stroke-width': s.stroke ? 1 : 0,
+              ...tipAttrs(s.label, s.b - s.a, s.a, s.b, s.color, configSummary(state.pinned.cfg))
             }));
           }
         });
         lanesG.appendChild(svgEl('circle', {
           cx: xForMs(pinRes.mid), cy: pbarY + pbarH / 2, r: 3.5,
-          fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.2
+          fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.2, 'pointer-events': 'none'
         }));
         lanesG.appendChild(svgEl('text', {
           x: LEFT_X + 6, y: py0 + 51, fill: 'var(--muted)', 'font-size': '12'
@@ -1325,6 +1423,46 @@
     });
 
     const svg = document.getElementById('timeline-svg');
+    const tooltipEl = document.getElementById('block-tooltip');
+
+    function hideTooltip() {
+      tooltipEl.classList.add('hidden');
+    }
+
+    function showTooltip(block, clientX, clientY) {
+      const title = block.getAttribute('data-tip-title') || '';
+      const dur = block.getAttribute('data-tip-dur') || '';
+      const range = block.getAttribute('data-tip-range') || '';
+      const color = block.getAttribute('data-tip-color') || 'var(--primary)';
+      const desc = block.getAttribute('data-tip-desc') || '';
+
+      tooltipEl.innerHTML = `
+        <div class="tip-head">
+          <span class="tip-title-wrap"><span class="dot" style="background:${color}"></span><span class="tip-t"></span></span>
+          <span class="tip-dur mono"></span>
+        </div>
+        <div class="tip-range mono"></div>
+        <div class="tip-desc"></div>
+      `;
+      tooltipEl.querySelector('.tip-t').textContent = title;
+      tooltipEl.querySelector('.tip-dur').textContent = dur;
+      tooltipEl.querySelector('.tip-range').textContent = range;
+      tooltipEl.querySelector('.tip-desc').textContent = desc;
+      tooltipEl.classList.remove('hidden');
+
+      const pad = 10;
+      const tipW = tooltipEl.offsetWidth || 220;
+      const tipH = tooltipEl.offsetHeight || 68;
+      let left = clientX + 14;
+      let top = clientY - tipH - 12;
+      if (left + tipW + pad > window.innerWidth) left = clientX - tipW - 14;
+      if (left < pad) left = pad;
+      if (top < pad) top = clientY + 18;
+      if (top + tipH + pad > window.innerHeight) top = window.innerHeight - tipH - pad;
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+
     function updatePressFromClientX(clientX) {
       const rect = svg.getBoundingClientRect();
       const svgX = ((clientX - rect.left) / rect.width) * 920;
@@ -1334,6 +1472,12 @@
       render();
     }
     svg.addEventListener('pointerdown', (e) => {
+      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+      if (e.pointerType === 'touch' && hitBlock) {
+        showTooltip(hitBlock, e.clientX, e.clientY);
+        return;
+      }
+      hideTooltip();
       const rect = svg.getBoundingClientRect();
       const svgX = ((e.clientX - rect.left) / rect.width) * 920;
       if (svgX >= LEFT_X - 10) {
@@ -1343,10 +1487,26 @@
       }
     });
     svg.addEventListener('pointermove', (e) => {
-      if (state.dragging) updatePressFromClientX(e.clientX);
+      if (state.dragging) {
+        hideTooltip();
+        updatePressFromClientX(e.clientX);
+        return;
+      }
+      if (e.pointerType === 'touch') return;
+      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+      if (hitBlock) {
+        showTooltip(hitBlock, e.clientX, e.clientY);
+      } else {
+        hideTooltip();
+      }
     });
+    svg.addEventListener('pointerleave', hideTooltip);
     svg.addEventListener('pointerup', () => { state.dragging = false; });
-    svg.addEventListener('pointercancel', () => { state.dragging = false; });
+    svg.addEventListener('pointercancel', () => { state.dragging = false; hideTooltip(); });
+    document.addEventListener('pointerdown', (e) => {
+      if (!svg.contains(e.target)) hideTooltip();
+    });
+    window.addEventListener('scroll', hideTooltip, { passive: true });
 
     syncButtonsFromState();
     render();
