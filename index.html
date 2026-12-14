@@ -317,37 +317,34 @@
       top: 8px;
       z-index: 40;
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px 14px;
-      padding: 10px 14px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 7px;
+      padding: 9px 12px;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
     }
 
     .metrics-group {
       width: 100%;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px 14px;
+      justify-content: space-between;
+      gap: 6px 10px;
+    }
+
+    .metric-inline {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      white-space: nowrap;
     }
 
     .metric-divider {
       width: 1px;
-      height: 30px;
+      height: 18px;
       background: var(--border);
-      display: none;
-    }
-
-    @media (min-width: 640px) {
-      .metrics-group {
-        width: auto;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 18px;
-      }
-      .metric-divider { display: block; }
+      flex-shrink: 0;
     }
 
     .metric-label {
@@ -357,29 +354,112 @@
     }
 
     .metric-big {
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 700;
       color: var(--text);
-      line-height: 1.25;
+      line-height: 1.2;
     }
 
     .metric-med {
       font-size: 15px;
       font-weight: 600;
       color: var(--text);
-      line-height: 1.25;
+      line-height: 1.2;
+    }
+
+    .mini-breakdown {
+      width: 100%;
+      height: 12px;
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+    }
+
+    .mini-seg {
+      height: 100%;
+      min-width: 4px;
+      border-radius: 3px;
+      cursor: help;
+      transition: filter 100ms ease;
+    }
+
+    .mini-seg:hover {
+      filter: brightness(1.14);
+    }
+
+    .mini-seg--poll {
+      background: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 3px,
+        color-mix(in srgb, var(--muted) 42%, transparent) 3px,
+        color-mix(in srgb, var(--muted) 42%, transparent) 4.5px
+      );
+      border: 1px dashed var(--muted);
+    }
+
+    .mini-seg--cpu {
+      background: var(--cpu);
+      opacity: 0.9;
+    }
+
+    .mini-seg--gpu-queue {
+      background: var(--warning);
+      opacity: 0.52;
+    }
+
+    .mini-seg--gpu {
+      background: var(--gpu);
+      opacity: 0.9;
+    }
+
+    .mini-seg--fifo {
+      background: repeating-linear-gradient(
+        45deg,
+        color-mix(in srgb, var(--error) 22%, transparent),
+        color-mix(in srgb, var(--error) 22%, transparent) 4px,
+        color-mix(in srgb, var(--error) 60%, transparent) 4px,
+        color-mix(in srgb, var(--error) 60%, transparent) 7px
+      );
+      border: 1px solid var(--error);
+    }
+
+    .mini-seg--vblank {
+      background: var(--warning);
+      opacity: 0.85;
+    }
+
+    .mini-seg--tv {
+      background: var(--success);
+      opacity: 0.9;
     }
 
     @media (min-width: 640px) {
-      .metric-big { font-size: 20px; }
+      .metrics-bar { padding: 10px 14px; gap: 8px; }
+      .metrics-group {
+        justify-content: flex-start;
+        gap: 18px;
+      }
+      .metric-inline { gap: 7px; }
+      .metric-divider { height: 22px; }
+      .metric-big { font-size: 19px; }
       .metric-med { font-size: 16px; }
       .metric-label { font-size: 12px; }
+      .mini-breakdown { height: 14px; }
     }
 
-    .metric-row {
+    .graph-metrics {
       display: flex;
-      align-items: baseline;
-      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .graph-metrics .metric-divider {
+      height: 28px;
     }
 
     .flip-pill {
@@ -582,27 +662,17 @@
     <!-- Live Metrics (Sticky) -->
     <section class="card metrics-bar">
       <div class="metrics-group">
-        <div>
-          <div class="metric-label">Worst-Case → Screen</div>
-          <div id="metric-current" class="metric-big mono">38.3 ms</div>
+        <div class="metric-inline">
+          <span class="metric-label">Avg Delay</span>
+          <span id="metric-avg" class="metric-big mono">30 ms</span>
         </div>
         <div class="metric-divider"></div>
-        <div>
-          <div class="metric-label">Average Latency</div>
-          <div class="metric-row">
-            <span id="metric-avg" class="metric-big mono">30 ms</span>
-          </div>
-        </div>
-        <div class="metric-divider"></div>
-        <div>
-          <div class="metric-label">Achieved FPS</div>
-          <div id="metric-fps" class="metric-med mono">120.0 FPS</div>
-        </div>
-        <div>
-          <div class="metric-label">Gamescope Flip Mode</div>
-          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
+        <div class="metric-inline">
+          <span class="metric-label">Achieved FPS</span>
+          <span id="metric-fps" class="metric-big mono">120.0 FPS</span>
         </div>
       </div>
+      <div id="header-breakdown-bar" class="mini-breakdown" aria-label="Average delay breakdown"></div>
     </section>
 
     <!-- Toggleable Settings Panels -->
@@ -755,6 +825,18 @@
 
     <!-- Main Single-Config Multi-Lane Pipeline Graph -->
     <section class="card">
+      <div class="graph-metrics">
+        <div>
+          <div class="metric-label">Worst-Case → Screen</div>
+          <div id="metric-current" class="metric-big mono">38.3 ms</div>
+        </div>
+        <div class="metric-divider"></div>
+        <div>
+          <div class="metric-label">Gamescope Flip Mode</div>
+          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
+        </div>
+      </div>
+
       <div class="legend-bar">
         <div class="legend-items">
           <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press (0 ms)</span>
@@ -1099,13 +1181,30 @@
       const freeRunning = probe.fifoFrames === 0;
       const span = Math.max(probe.effPeriod, vblank, probe.fifoInterval || 0) * 6;
       const samples = 180;
-      let sum = 0;
+      let latency = 0, pollWait = 0, cpu = 0, gpuQueueDelay = 0, gpu = 0, fifoWait = 0, vblankWait = 0, tvScan = 0;
       for (let i = 0; i < samples; i++) {
         const pressMs = ((i + 0.5) / samples) * span;
         const phase = freeRunning ? (((i * 0.61803398875) % 1) * vblank) : 0;
-        sum += simulate(cfg, pressMs, phase).latency;
+        const s = simulate(cfg, pressMs, phase);
+        latency += s.latency;
+        pollWait += s.pollWait;
+        cpu += s.cpu;
+        gpuQueueDelay += s.gpuQueueDelay;
+        gpu += s.gpu;
+        fifoWait += s.fifoWait;
+        vblankWait += s.vblankWait;
+        tvScan += TV_PROC_MS + s.centerScanOffset;
       }
-      return sum / samples;
+      return {
+        latency: latency / samples,
+        pollWait: pollWait / samples,
+        cpu: cpu / samples,
+        gpuQueueDelay: gpuQueueDelay / samples,
+        gpu: gpu / samples,
+        fifoWait: fifoWait / samples,
+        vblankWait: vblankWait / samples,
+        tvScan: tvScan / samples
+      };
     }
 
     function svgEl(tag, attrs = {}, textContent = null) {
@@ -1187,7 +1286,7 @@
       syncWorkloadPresetButtons();
 
       document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
-      document.getElementById('metric-avg').textContent = `${avg.toFixed(0)} ms`;
+      document.getElementById('metric-avg').textContent = `${avg.latency.toFixed(0)} ms`;
       document.getElementById('metric-fps').textContent = `${res.achievedFps.toFixed(1)} FPS`;
 
       const flipEl = document.getElementById('metric-flip');
@@ -1447,7 +1546,7 @@
         'font-size': '12',
         'font-weight': '600',
         'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-      }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
+      }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.latency.toFixed(0)} ms)`));
 
       const px = xForMs(0);
       overlayG.appendChild(svgEl('line', {
@@ -1479,6 +1578,21 @@
             ${p.label}: ${p.ms.toFixed(1)}ms
           </span>
         `).join('');
+
+      const avgParts = [
+        ...(avg.pollWait > 0.3 ? [{ label: 'Poll Wait', ms: avg.pollWait, color: 'var(--muted)', cls: 'mini-seg--poll', desc: 'Average wait between button press and the next game input poll.' }] : []),
+        { label: 'CPU', ms: avg.cpu, color: 'var(--cpu)', cls: 'mini-seg--cpu', desc: 'Game polls input, updates physics/logic, and submits GPU draw commands.' },
+        ...(avg.gpuQueueDelay > 0.3 ? [{ label: 'GPU Queue', ms: avg.gpuQueueDelay, color: 'var(--warning)', cls: 'mini-seg--gpu-queue', desc: 'Commands wait behind the previous frame while GPU is saturated.' }] : []),
+        { label: 'GPU', ms: avg.gpu, color: 'var(--gpu)', cls: 'mini-seg--gpu', desc: 'GPU rasterizes and shades the frame into a swapchain buffer.' },
+        ...(avg.fifoWait > 0.3 ? [{ label: 'FIFO Backlog', ms: avg.fifoWait, color: 'var(--error)', cls: 'mini-seg--fifo', desc: 'Frame waits behind older queued frames in the FIFO swapchain.' }] : []),
+        ...(avg.vblankWait > 0.3 ? [{ label: 'VBlank Wait', ms: avg.vblankWait, color: 'var(--warning)', cls: 'mini-seg--vblank', desc: 'Average wait for the next display refresh boundary to flip tear-free.' }] : []),
+        { label: res.tears ? 'TV + Scan to Mid' : 'TV Proc + ½ Scan', ms: avg.tvScan, color: 'var(--success)', cls: 'mini-seg--tv', desc: 'TV processing delay plus scanout time to screen center.' }
+      ];
+      const avgTotal = avgParts.reduce((acc, p) => acc + p.ms, 0) || 1;
+      document.getElementById('header-breakdown-bar').innerHTML = avgParts.map(p => {
+        const pct = Math.round((p.ms / avgTotal) * 100);
+        return `<div class="mini-seg ${p.cls} tip-block" style="flex-grow:${p.ms.toFixed(3)};flex-basis:0" data-tip-title="${p.label} (avg)" data-tip-dur="${p.ms.toFixed(1)} ms" data-tip-range="${pct}% of ${avg.latency.toFixed(1)} ms avg delay" data-tip-color="${p.color}" data-tip-desc="${p.desc}" aria-label="${p.label}: ${p.ms.toFixed(1)} ms"></div>`;
+      }).join('');
 
       document.getElementById('diagnostics').innerHTML = res.notes.map(n => {
         const borderVar = n.level === 'warning' ? 'var(--warning)' : n.level === 'success' ? 'var(--success)' : 'var(--border)';
@@ -1551,8 +1665,9 @@
       });
     });
 
-    // SVG block hover / tap tooltips
+    // Block hover / tap tooltips (timeline SVG + header breakdown bar)
     const svg = document.getElementById('timeline-svg');
+    const headerBreakdownEl = document.getElementById('header-breakdown-bar');
     const tooltipEl = document.getElementById('block-tooltip');
 
     function hideTooltip() {
@@ -1593,27 +1708,30 @@
       tooltipEl.style.top = `${top}px`;
     }
 
-    svg.addEventListener('pointerdown', (e) => {
-      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-      if (hitBlock) {
-        showTooltip(hitBlock, e.clientX, e.clientY);
-      } else {
-        hideTooltip();
-      }
+    const tooltipContainers = [svg, headerBreakdownEl];
+    tooltipContainers.forEach(container => {
+      container.addEventListener('pointerdown', (e) => {
+        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+        if (hitBlock) {
+          showTooltip(hitBlock, e.clientX, e.clientY);
+        } else {
+          hideTooltip();
+        }
+      });
+      container.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') return;
+        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+        if (hitBlock) {
+          showTooltip(hitBlock, e.clientX, e.clientY);
+        } else {
+          hideTooltip();
+        }
+      });
+      container.addEventListener('pointerleave', hideTooltip);
+      container.addEventListener('pointercancel', hideTooltip);
     });
-    svg.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') return;
-      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-      if (hitBlock) {
-        showTooltip(hitBlock, e.clientX, e.clientY);
-      } else {
-        hideTooltip();
-      }
-    });
-    svg.addEventListener('pointerleave', hideTooltip);
-    svg.addEventListener('pointercancel', hideTooltip);
     document.addEventListener('pointerdown', (e) => {
-      if (!svg.contains(e.target)) hideTooltip();
+      if (!tooltipContainers.some(c => c.contains(e.target))) hideTooltip();
     });
     window.addEventListener('scroll', hideTooltip, { passive: true });
 
