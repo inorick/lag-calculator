@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Steam Deck → LG C1 Frame Pipeline &amp; Latency Simulator</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f0f2f5;
+      --border: #d8dde6;
+      --divider: #e6eaf0;
+      --text: #111827;
+      --muted: #5b6472;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --hover: #eef2f7;
+      --cpu: #2563eb;
+      --gpu: #7c3aed;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      color-scheme: light;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f1117;
+        --surface: #171b24;
+        --surface-alt: #10131a;
+        --border: #2a3140;
+        --divider: #222836;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --hover: #212838;
+        --cpu: #3b82f6;
+        --gpu: #a78bfa;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #ef4444;
+        color-scheme: dark;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0f1117;
+      --surface: #171b24;
+      --surface-alt: #10131a;
+      --border: #2a3140;
+      --divider: #222836;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --hover: #212838;
+      --cpu: #3b82f6;
+      --gpu: #a78bfa;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .header p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preset-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .btn-primary-outline {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: transparent;
+      padding: 7px 12px;
+    }
+
+    .btn-primary-outline:hover {
+      background: var(--hover);
+    }
+
+    .panels-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 960px) {
+      .panels-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .seg-grid {
+      display: grid;
+      gap: 6px;
+    }
+
+    .cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .cols-4 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .cols-5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+
+    .two-col-fields {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .seg-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .seg-btn:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .seg-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--error);
+      cursor: pointer;
+      margin: 4px 0 0;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metrics-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .metrics-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .metric-divider {
+      width: 1px;
+      height: 32px;
+      background: var(--border);
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .metric-divider { display: block; }
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric-big {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .metric-med {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .metric-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .flip-pill {
+      display: inline-block;
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    .svg-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .timeline-svg {
+      display: block;
+      width: 100%;
+      min-width: 740px;
+      touch-action: pan-y;
+    }
+
+    svg text { user-select: none; }
+
+    .breakdown-bar {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .diagnostics {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .diag-card {
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+    }
+
+    .diag-title { font-weight: 700; flex-shrink: 0; }
+    .diag-text { color: var(--muted); }
+
+    .footer-tip {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+
+    .footer-tip code {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header & Presets -->
+    <header class="header">
+      <div>
+        <h1>Steam Deck → LG C1 Frame Pipeline Simulator</h1>
+        <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and LG C1 settings to trace how input moves from poll to screen.</p>
+      </div>
+      <div class="header-actions">
+        <span class="preset-label">Presets:</span>
+        <button class="btn" data-preset="tearing120">120 FPS Tearing</button>
+        <button class="btn" data-preset="fixed40">40 FPS @ 120 Hz</button>
+        <button class="btn" data-preset="vrr60">VRR 60 FPS</button>
+        <button class="btn" data-preset="gs30">SteamOS 30 FIFO</button>
+        <button id="theme-btn" class="btn" title="Switch light / dark theme">Theme</button>
+      </div>
+    </header>
+
+    <!-- Toggleable Settings Panels -->
+    <section class="panels-grid">
+
+      <!-- Panel 1: In-Game Settings -->
+      <div class="card panel">
+        <div class="panel-title">1. In-Game Settings</div>
+
+        <div class="field">
+          <div class="field-label">In-Game FPS Cap</div>
+          <div class="seg-grid cols-5" role="group" aria-label="In-Game FPS Cap">
+            <button class="seg-btn" data-group="inGameCap" data-val="0" data-active="false">Off</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="30" data-active="false">30</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="40" data-active="true">40</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="60" data-active="false">60</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="120" data-active="false">120</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">In-Game VSync</div>
+          <div class="seg-grid cols-2" role="group" aria-label="In-Game VSync">
+            <button class="seg-btn" data-group="inGameVsync" data-val="false" data-active="false">OFF</button>
+            <button class="seg-btn" data-group="inGameVsync" data-val="true" data-active="true">ON</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Game Render Time (CPU + GPU)</div>
+          <div class="seg-grid cols-4" role="group" aria-label="Render Time">
+            <button class="seg-btn" data-group="load" data-val="ultra" data-active="false">6 ms</button>
+            <button class="seg-btn" data-group="load" data-val="light" data-active="false">10 ms</button>
+            <button class="seg-btn" data-group="load" data-val="typical" data-active="true">13 ms</button>
+            <button class="seg-btn" data-group="load" data-val="heavy" data-active="false">19 ms</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: SteamOS Quick Access Menu -->
+      <div class="card panel">
+        <div class="panel-title">2. SteamOS QAM (Gamescope)</div>
+
+        <div class="field">
+          <div class="field-label">System Frame Limiter</div>
+          <div class="seg-grid cols-5" role="group" aria-label="System Frame Limiter">
+            <button class="seg-btn" data-group="sysLimit" data-val="0" data-active="true">Off</button>
+            <button class="seg-btn" data-group="sysLimit" data-val="30" data-active="false">30</button>
+            <button class="seg-btn" data-group="sysLimit" data-val="40" data-active="false">40</button>
+            <button class="seg-btn" data-group="sysLimit" data-val="60" data-active="false">60</button>
+            <button class="seg-btn" data-group="sysLimit" data-val="120" data-active="false">120</button>
+          </div>
+        </div>
+
+        <div class="two-col-fields">
+          <div class="field">
+            <div class="field-label">Allow Tearing</div>
+            <div class="seg-grid cols-2" role="group" aria-label="Allow Tearing">
+              <button class="seg-btn" data-group="allowTearing" data-val="false" data-active="true">OFF</button>
+              <button class="seg-btn" data-group="allowTearing" data-val="true" data-active="false">ON</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label">Enable VRR</div>
+            <div class="seg-grid cols-2" role="group" aria-label="Enable VRR">
+              <button class="seg-btn" data-group="vrr" data-val="false" data-active="true">OFF</button>
+              <button class="seg-btn" data-group="vrr" data-val="true" data-active="false">ON</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">Perf Overlay / Scaling Active</div>
+          <div class="seg-grid cols-2" role="group" aria-label="Overlay or Compositing">
+            <button class="seg-btn" data-group="overlayOrComp" data-val="false" data-active="true">OFF (Direct Scanout)</button>
+            <button class="seg-btn" data-group="overlayOrComp" data-val="true" data-active="false">ON (Blocks Tearing)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 3: LG C1 & DXVK -->
+      <div class="card panel">
+        <div class="panel-title">3. LG C1 &amp; DXVK / Input</div>
+
+        <div class="field">
+          <div class="field-label">LG C1 Output Refresh</div>
+          <div class="seg-grid cols-2" role="group" aria-label="LG C1 Refresh Rate">
+            <button class="seg-btn" data-group="hz" data-val="60" data-active="false">60 Hz (16.7 ms)</button>
+            <button class="seg-btn" data-group="hz" data-val="120" data-active="true">120 Hz (8.3 ms)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><span>DXVK <code class="mono">maxFrameLatency</code></span></div>
+          <div class="seg-grid cols-2" role="group" aria-label="DXVK maxFrameLatency">
+            <button class="seg-btn" data-group="maxFrameLatency" data-val="3" data-active="true">Default (2–3)</button>
+            <button class="seg-btn" data-group="maxFrameLatency" data-val="1" data-active="false">1 (Low Lag)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <span>Button Press Time</span>
+            <span id="press-readout" class="mono" style="color: var(--error)">t = 14.0 ms</span>
+          </div>
+          <input id="press-slider" type="range" min="0" max="45" step="0.5" value="14" />
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Live Metrics & Baseline Pinning -->
+    <section class="card metrics-bar">
+      <div class="metrics-group">
+        <div>
+          <div class="metric-label">This Press → Screen</div>
+          <div id="metric-current" class="metric-big mono">40.4 ms</div>
+        </div>
+        <div class="metric-divider"></div>
+        <div>
+          <div class="metric-label">Average Latency</div>
+          <div class="metric-row">
+            <span id="metric-avg" class="metric-big mono">35 ms</span>
+            <span id="metric-delta" class="mono hidden" style="font-size: 12px"></span>
+          </div>
+        </div>
+        <div class="metric-divider"></div>
+        <div>
+          <div class="metric-label">Achieved FPS</div>
+          <div id="metric-fps" class="metric-med mono">40.0 FPS</div>
+        </div>
+        <div>
+          <div class="metric-label">Gamescope Flip Mode</div>
+          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="pin-btn" class="btn btn-primary-outline">Pin as Baseline (A)</button>
+        <button id="clear-pin-btn" class="btn hidden">Clear Pin</button>
+      </div>
+    </section>
+
+    <!-- Main Single-Config Multi-Lane Pipeline Graph -->
+    <section class="card">
+      <div class="legend-bar">
+        <div class="legend-items">
+          <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press</span>
+          <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--muted)"></span>Wait for Poll</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--cpu)"></span>CPU</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--gpu)"></span>GPU</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--warning)"></span>VBlank Wait</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--error)"></span>FIFO Queue</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>LG C1 Scanout</span>
+        </div>
+        <span>Click or drag graph to move button press</span>
+      </div>
+
+      <div class="svg-scroll">
+        <svg id="timeline-svg" class="timeline-svg" viewBox="0 0 920 350" role="img" aria-label="Interactive frame pipeline timeline">
+          <defs>
+            <pattern id="fifo-stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="8" height="8" fill="var(--error)" fill-opacity="0.22"></rect>
+              <line x1="0" y1="0" x2="0" y2="8" stroke="var(--error)" stroke-width="3" stroke-opacity="0.55"></line>
+            </pattern>
+            <pattern id="poll-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" stroke-width="1.5" stroke-opacity="0.38"></line>
+            </pattern>
+          </defs>
+          <g id="svg-grid"></g>
+          <g id="svg-lanes"></g>
+          <g id="svg-overlay"></g>
+        </svg>
+      </div>
+
+      <div id="stage-breakdown" class="breakdown-bar"></div>
+    </section>
+
+    <!-- Live Diagnostics -->
+    <section id="diagnostics" class="diagnostics"></section>
+
+    <!-- Quick Steam Launch Option Reference -->
+    <footer class="footer-tip">
+      <strong>Steam Launch Option tip (DX9/10/11 Proton games via DXVK):</strong>
+      <code class="mono">DXVK_CONFIG="dxgi.maxFrameLatency=1; d3d9.maxFrameLatency=1" %command%</code>
+      — Source-verified against upstream Gamescope, DXVK, Mesa Wayland WSI, and MangoHud.
+    </footer>
+
+  </div>
+
+  <script>
+    const LOADS = {
+      ultra:   { cpu: 2.5, gpu: 3.5, label: '6 ms' },
+      light:   { cpu: 3.5, gpu: 6.5, label: '10 ms' },
+      typical: { cpu: 4.5, gpu: 8.5, label: '13 ms' },
+      heavy:   { cpu: 5.5, gpu: 13.5, label: '19 ms' }
+    };
+
+    const state = {
+      inGameCap: 40,
+      inGameVsync: true,
+      load: 'typical',
+      sysLimit: 0,
+      allowTearing: false,
+      vrr: false,
+      overlayOrComp: false,
+      hz: 120,
+      maxFrameLatency: 3,
+      pressMs: 14.0,
+      dragging: false,
+      pinned: null
+    };
+
+    const LEFT_X = 164;
+    const RIGHT_X = 898;
+    const PLOT_W = RIGHT_X - LEFT_X;
+    const TOP_Y = 34;
+    const TV_PROC_MS = 1.2;
+
+    function simulate(cfg, pressMs) {
+      const { cpu, gpu } = LOADS[cfg.load];
+      const vblank = 1000 / cfg.hz;
+      const hwPeriod = Math.max(cpu, gpu) + 0.8;
+      const inGamePeriod = cfg.inGameCap > 0 ? (1000 / cfg.inGameCap) : 0;
+
+      // Gamescope limiter period (steamcompmgr.cpp:7354 & 7371)
+      let gsPeriod = 0;
+      let gsDivisorSnap = null;
+      if (cfg.sysLimit > 0) {
+        if (cfg.vrr) {
+          gsPeriod = Math.max(vblank, 1000 / cfg.sysLimit);
+        } else {
+          const div = Math.max(1, Math.floor(cfg.hz / cfg.sysLimit));
+          gsPeriod = div * vblank;
+          const snappedFps = Math.round(cfg.hz / div);
+          if (snappedFps !== cfg.sysLimit) gsDivisorSnap = snappedFps;
+        }
+      }
+
+      // Present mode & Gamescope FlipType (steamcompmgr.cpp:11458-11486)
+      const forceFifo = cfg.sysLimit > 0;
+      const surfaceWantsAsync = !forceFifo && !cfg.inGameVsync;
+      const tearingRequested = cfg.allowTearing && surfaceWantsAsync;
+
+      let flipType = 'Normal';
+      let tearingBlockedByOverlay = false;
+      let tearingOverriddenByVrr = false;
+      if (cfg.vrr) {
+        flipType = 'VRR';
+        if (tearingRequested) tearingOverriddenByVrr = true;
+      } else if (tearingRequested) {
+        if (cfg.overlayOrComp) {
+          flipType = 'Normal';
+          tearingBlockedByOverlay = true;
+        } else {
+          flipType = 'Async';
+        }
+      }
+
+      const fixedVsyncFloor = (!cfg.vrr && cfg.inGameVsync) ? vblank : 0;
+      const vrrCeilingFloor = (cfg.vrr) ? vblank : 0;
+      const effPeriod = Math.max(hwPeriod, inGamePeriod, gsPeriod, fixedVsyncFloor, vrrCeilingFloor);
+      const achievedFps = 1000 / effPeriod;
+      const gpuBound = (effPeriod <= hwPeriod + 0.05);
+
+      let fifoFrames = 0;
+      let fifoInterval = 0;
+      let fifoCause = null;
+
+      if (forceFifo && gsPeriod > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoInterval = gsPeriod;
+        fifoCause = 'gamescope';
+      } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && vblank > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoInterval = vblank;
+        fifoCause = 'vsync_ceiling';
+      } else if (cfg.vrr && cfg.inGameVsync && vblank > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoInterval = vblank;
+        fifoCause = 'vrr_ceiling';
+      }
+
+      const poll = Math.ceil(pressMs / effPeriod) * effPeriod;
+      const cpuEnd = poll + cpu;
+      const gpuQueueDelay = (gpuBound && cfg.maxFrameLatency > 1 && fifoFrames === 0) ? gpu * 0.65 : 0;
+      const gpuStart = cpuEnd + gpuQueueDelay;
+      const gpuEnd = gpuStart + gpu;
+
+      let flip = gpuEnd;
+      let vblankWait = 0;
+      let fifoWait = 0;
+      let tears = false;
+
+      if (flipType === 'Async') {
+        flip = gpuEnd;
+        tears = true;
+      } else if (flipType === 'VRR') {
+        if (fifoFrames > 0) {
+          const baseSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          flip = baseSlot + fifoFrames * fifoInterval;
+          fifoWait = flip - gpuEnd;
+        } else if (effPeriod <= vblank + 0.15) {
+          flip = Math.ceil(gpuEnd / vblank) * vblank;
+          vblankWait = flip - gpuEnd;
+        } else {
+          flip = gpuEnd;
+        }
+      } else {
+        if (fifoFrames > 0) {
+          const baseSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          flip = baseSlot + fifoFrames * fifoInterval;
+          fifoWait = flip - gpuEnd;
+        } else {
+          flip = Math.ceil(gpuEnd / vblank) * vblank;
+          vblankWait = flip - gpuEnd;
+        }
+      }
+
+      const scanStart = flip + TV_PROC_MS;
+      const scanDur = (flipType === 'VRR') ? (1000 / 120) : vblank;
+      const mid = scanStart + scanDur * 0.5;
+      const latency = mid - pressMs;
+
+      const notes = [];
+      if (forceFifo && cfg.inGameVsync) {
+        notes.push({ level: 'warning', title: 'Redundant VSync + System Limiter', text: 'Both In-Game VSync and the SteamOS Frame Limiter are ON. Gamescope already forces FIFO when its limiter is active.' });
+      }
+      if (cfg.allowTearing && !surfaceWantsAsync) {
+        notes.push({ level: 'info', title: 'Allow Tearing is currently a no-op', text: forceFifo
+          ? 'SteamOS Frame Limiter forces FIFO mode, so Gamescope ignores Allow Tearing.'
+          : 'In-Game VSync is ON (commit.async = false in steamcompmgr.cpp:11459), so Allow Tearing has zero effect.' });
+      }
+      if (tearingBlockedByOverlay) {
+        notes.push({ level: 'warning', title: 'Tearing silently disabled by Overlay / Compositing', text: 'In steamcompmgr.cpp:11480-11483, Gamescope forces FlipType::Normal whenever an overlay (even the FPS counter) is visible or FSR/scaling compositing is active.' });
+      }
+      if (tearingOverriddenByVrr) {
+        notes.push({ level: 'info', title: 'VRR overrides Allow Tearing', text: 'In steamcompmgr.cpp:11472, FlipType::VRR takes precedence over FlipType::Async while inside the VRR range.' });
+      }
+      if (gsDivisorSnap) {
+        notes.push({ level: 'warning', title: `Gamescope divisor snap: ${cfg.sysLimit} FPS → ${gsDivisorSnap} FPS`, text: `At fixed ${cfg.hz} Hz, steamcompmgr.cpp:7371 uses integer division (${cfg.hz} / ${cfg.sysLimit} = ${Math.floor(cfg.hz / cfg.sysLimit)}), snapping the paced rate to ${gsDivisorSnap} FPS.` });
+      }
+      if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo) {
+        notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch LG C1 Output to 120 Hz for smooth 3:3 pacing.' });
+      }
+      if (cfg.vrr && achievedFps < 40) {
+        notes.push({ level: 'warning', title: 'Below LG C1 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
+      }
+      if (cfg.vrr && achievedFps >= cfg.hz - 1) {
+        notes.push({ level: 'info', title: 'Hitting the VRR max-Hz ceiling', text: `At ${achievedFps.toFixed(0)} FPS on ${cfg.hz} Hz VRR, frames hit the top of the VRR window. Capping 3–4 FPS below max Hz (e.g., ${cfg.hz - 4} FPS in-game) keeps you inside VRR with zero ceiling lag.` });
+      }
+      if (forceFifo && cfg.inGameCap > 0 && inGamePeriod >= gsPeriod) {
+        notes.push({ level: 'success', title: 'In-Game Cap prevents Gamescope FIFO flood', text: 'Because your In-Game Cap sleeps before polling input at or below the SteamOS limit, the swapchain never piles up behind older frames.' });
+      }
+      if (gpuBound && !cfg.inGameCap && !cfg.sysLimit) {
+        notes.push({ level: 'info', title: 'GPU-saturated (~99% load)', text: `Game render time (${LOADS[cfg.load].label}) is the bottleneck. With default maxFrameLatency, CPU can queue ahead of the GPU; capping slightly below max FPS or using maxFrameLatency = 1 trims render-queue lag.` });
+      }
+      if (fifoFrames > 0) {
+        if (fifoCause === 'gamescope') {
+          notes.push({
+            level: 'warning',
+            title: `Gamescope FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
+            text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
+          });
+        } else if (fifoCause === 'vsync_ceiling') {
+          notes.push({
+            level: 'warning',
+            title: `Uncapped VSync FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
+            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, so DXVK's swapchain fills to ${fifoFrames} queued frame${fifoFrames > 1 ? 's' : ''} (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game, or switch the LG C1 to 120 Hz.`
+          });
+        } else if (fifoCause === 'vrr_ceiling') {
+          notes.push({
+            level: 'warning',
+            title: `VRR + VSync ceiling FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
+            text: `Uncapped rendering hits the ${cfg.hz} Hz VRR ceiling with VSync ON, falling back to full FIFO queueing (+${fifoWait.toFixed(1)} ms). Cap 3–4 FPS below ${cfg.hz} Hz in-game or turn VSync OFF.`
+          });
+        }
+      }
+      if (notes.length === 0) {
+        notes.push({ level: 'success', title: 'Clean, well-matched configuration', text: flipType === 'VRR'
+          ? 'No FIFO backlog and zero vblank wait — frames flip the instant the GPU finishes.'
+          : flipType === 'Async'
+            ? 'Direct scanout async flips active — lowest possible latency at the cost of horizontal screen tearing.'
+            : 'No FIFO backlog — the game sleeps before polling input and only waits for the next TV vblank.' });
+      }
+
+      return {
+        cfg: { ...cfg },
+        poll, cpuEnd, gpuStart, gpuEnd, flip, scanStart, scanDur, mid,
+        pollWait: poll - pressMs,
+        cpu, gpu, gpuQueueDelay, vblankWait, fifoWait,
+        fifoFrames, fifoInterval, fifoCause,
+        flipType, tears, effPeriod, achievedFps, latency, notes
+      };
+    }
+
+    function computeAverage(cfg) {
+      const samples = 48;
+      const baseSpan = Math.max(1000 / Math.min(cfg.inGameCap || 60, cfg.sysLimit || 60, cfg.hz), 16.67);
+      let sum = 0;
+      for (let i = 0; i < samples; i++) {
+        sum += simulate(cfg, (i / samples) * baseSpan).latency;
+      }
+      return sum / samples;
+    }
+
+    function configSummary(cfg) {
+      const ig = cfg.inGameCap ? `Cap ${cfg.inGameCap}` : 'Uncapped';
+      const vs = cfg.inGameVsync ? 'VSync ON' : 'VSync OFF';
+      const sy = cfg.sysLimit ? `SysLim ${cfg.sysLimit}` : 'SysLim OFF';
+      const ex = cfg.vrr ? 'VRR' : (cfg.allowTearing ? 'Tear ON' : 'Tear OFF');
+      return `${cfg.hz}Hz • ${ig} • ${vs} • ${sy} • ${ex}`;
+    }
+
+    function svgEl(tag, attrs = {}, textContent = null) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      if (textContent !== null) el.textContent = textContent;
+      return el;
+    }
+
+    let currentMaxMs = 185;
+
+    function xForMs(ms) {
+      return LEFT_X + (Math.max(0, Math.min(currentMaxMs, ms)) / currentMaxMs) * PLOT_W;
+    }
+
+    function msForX(x) {
+      return ((x - LEFT_X) / PLOT_W) * currentMaxMs;
+    }
+
+    function syncButtonsFromState() {
+      document.querySelectorAll('.seg-btn').forEach(btn => {
+        const g = btn.dataset.group;
+        const v = btn.dataset.val;
+        btn.dataset.active = (String(state[g]) === v) ? 'true' : 'false';
+      });
+      document.getElementById('press-slider').value = String(state.pressMs);
+    }
+
+    function render() {
+      const res = simulate(state, state.pressMs);
+      const avg = computeAverage(state);
+      const pinRes = state.pinned ? simulate(state.pinned.cfg, state.pressMs) : null;
+      const pinAvg = state.pinned ? state.pinned.avg : null;
+
+      const peak = Math.max(res.scanStart + res.scanDur, pinRes ? (pinRes.scanStart + pinRes.scanDur) : 0);
+      currentMaxMs = Math.max(180, Math.ceil((peak + 14) / 20) * 20);
+
+      document.getElementById('press-readout').textContent = `t = ${state.pressMs.toFixed(1)} ms`;
+      document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
+      document.getElementById('metric-avg').textContent = `${avg.toFixed(0)} ms`;
+      document.getElementById('metric-fps').textContent = `${res.achievedFps.toFixed(1)} FPS`;
+
+      const flipEl = document.getElementById('metric-flip');
+      flipEl.textContent = `FlipType::${res.flipType}`;
+      flipEl.style.borderColor = (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--border)';
+
+      const deltaEl = document.getElementById('metric-delta');
+      const clearPinBtn = document.getElementById('clear-pin-btn');
+      if (state.pinned) {
+        clearPinBtn.classList.remove('hidden');
+        const diff = avg - pinAvg;
+        deltaEl.classList.remove('hidden');
+        if (Math.abs(diff) < 0.6) {
+          deltaEl.textContent = 'same as A';
+          deltaEl.style.color = 'var(--muted)';
+        } else if (diff < 0) {
+          deltaEl.textContent = `${diff.toFixed(0)} ms vs A`;
+          deltaEl.style.color = 'var(--success)';
+        } else {
+          deltaEl.textContent = `+${diff.toFixed(0)} ms vs A`;
+          deltaEl.style.color = 'var(--error)';
+        }
+      } else {
+        clearPinBtn.classList.add('hidden');
+        deltaEl.classList.add('hidden');
+      }
+
+      const gridG = document.getElementById('svg-grid');
+      const lanesG = document.getElementById('svg-lanes');
+      const overlayG = document.getElementById('svg-overlay');
+      gridG.innerHTML = '';
+      lanesG.innerHTML = '';
+      overlayG.innerHTML = '';
+
+      const lanes = [
+        { key: 'engine', label: '1. Input & CPU', sub: 'Poll → Game Sim' },
+        { key: 'gpu',    label: '2. GPU Render',  sub: `${LOADS[state.load].gpu.toFixed(1)} ms render` },
+        { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFrames > 0 ? `FIFO (${res.fifoFrames} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
+        { key: 'tv',     label: '4. LG C1 Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
+      ];
+
+      const LANE_H = 56;
+      const pinExtra = pinRes ? 72 : 0;
+      const totalH = TOP_Y + lanes.length * LANE_H + 42 + pinExtra;
+      const svg = document.getElementById('timeline-svg');
+      svg.setAttribute('viewBox', `0 0 920 ${totalH}`);
+
+      const vblank = 1000 / state.hz;
+      for (let t = 0; t <= currentMaxMs + 0.1; t += vblank) {
+        const x = xForMs(t);
+        gridG.appendChild(svgEl('line', {
+          x1: x, y1: TOP_Y - 6, x2: x, y2: TOP_Y + lanes.length * LANE_H + 8,
+          stroke: 'var(--border)', 'stroke-width': 1, 'stroke-opacity': 0.55
+        }));
+      }
+
+      const tickStep = currentMaxMs > 220 ? 40 : 20;
+      for (let t = 0; t <= currentMaxMs; t += tickStep) {
+        const x = xForMs(t);
+        gridG.appendChild(svgEl('line', {
+          x1: x, y1: TOP_Y - 10, x2: x, y2: TOP_Y - 2,
+          stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-opacity': 0.7
+        }));
+        gridG.appendChild(svgEl('text', {
+          x, y: TOP_Y - 14,
+          'text-anchor': 'middle',
+          fill: 'var(--muted)',
+          'font-size': '12',
+          'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
+        }, `${t}ms`));
+      }
+
+      lanes.forEach((lane, idx) => {
+        const y0 = TOP_Y + idx * LANE_H;
+        const barY = y0 + 13;
+        const barH = 30;
+
+        if (idx > 0) {
+          lanesG.appendChild(svgEl('line', {
+            x1: 6, y1: y0, x2: RIGHT_X + 10, y2: y0,
+            stroke: 'var(--divider)', 'stroke-width': 1
+          }));
+        }
+
+        lanesG.appendChild(svgEl('text', {
+          x: 8, y: y0 + 25, fill: 'var(--text)', 'font-size': '13', 'font-weight': '600'
+        }, lane.label));
+        lanesG.appendChild(svgEl('text', {
+          x: 8, y: y0 + 42, fill: 'var(--muted)', 'font-size': '12'
+        }, lane.sub));
+
+        lanesG.appendChild(svgEl('rect', {
+          x: LEFT_X, y: barY, width: PLOT_W, height: barH, rx: 6,
+          fill: 'var(--surface-alt)', 'fill-opacity': 0.7,
+          stroke: 'var(--divider)', 'stroke-width': 1
+        }));
+
+        if (lane.key === 'engine') {
+          for (let ft = 0; ft < currentMaxMs; ft += res.effPeriod) {
+            if (Math.abs(ft - res.poll) < 0.4) continue;
+            const gx = xForMs(ft);
+            lanesG.appendChild(svgEl('line', {
+              x1: gx, y1: barY + 2, x2: gx, y2: barY + barH - 2,
+              stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '2 3', 'stroke-opacity': 0.35
+            }));
+          }
+
+          if (res.pollWait > 0.3) {
+            const x1 = xForMs(state.pressMs);
+            const x2 = xForMs(res.poll);
+            lanesG.appendChild(svgEl('rect', {
+              x: x1, y: barY + 2, width: Math.max(1, x2 - x1), height: barH - 4, rx: 3,
+              fill: 'url(#poll-hatch)', stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'stroke-opacity': 0.7
+            }));
+            if (x2 - x1 > 58) {
+              lanesG.appendChild(svgEl('text', {
+                x: (x1 + x2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': '12'
+              }, `Wait ${res.pollWait.toFixed(1)}ms`));
+            }
+          }
+
+          const cx1 = xForMs(res.poll);
+          const cx2 = xForMs(res.cpuEnd);
+          lanesG.appendChild(svgEl('rect', {
+            x: cx1, y: barY + 1, width: Math.max(4, cx2 - cx1), height: barH - 2, rx: 4,
+            fill: 'var(--cpu)', 'fill-opacity': 0.9
+          }));
+          lanesG.appendChild(svgEl('text', {
+            x: cx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+          }, `Poll @ ${res.poll.toFixed(1)}ms → CPU (${res.cpu.toFixed(1)}ms)`));
+        }
+
+        if (lane.key === 'gpu') {
+          if (res.gpuQueueDelay > 0.3) {
+            const q1 = xForMs(res.cpuEnd);
+            const q2 = xForMs(res.gpuStart);
+            lanesG.appendChild(svgEl('rect', {
+              x: q1, y: barY + 3, width: Math.max(2, q2 - q1), height: barH - 6, rx: 3,
+              fill: 'var(--warning)', 'fill-opacity': 0.5
+            }));
+          }
+          const gx1 = xForMs(res.gpuStart);
+          const gx2 = xForMs(res.gpuEnd);
+          lanesG.appendChild(svgEl('rect', {
+            x: gx1, y: barY + 1, width: Math.max(4, gx2 - gx1), height: barH - 2, rx: 4,
+            fill: 'var(--gpu)', 'fill-opacity': 0.9
+          }));
+          const gpuLabel = res.gpuQueueDelay > 0.3
+            ? `GPU queue +${res.gpuQueueDelay.toFixed(1)}ms → Render (${res.gpu.toFixed(1)}ms)`
+            : `GPU Render (${res.gpu.toFixed(1)}ms) • done @ ${res.gpuEnd.toFixed(1)}ms`;
+          lanesG.appendChild(svgEl('text', {
+            x: gx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+          }, gpuLabel));
+        }
+
+        if (lane.key === 'sync') {
+          const sx1 = xForMs(res.gpuEnd);
+          const sx2 = xForMs(res.flip);
+          if (res.fifoWait > 0.3) {
+            lanesG.appendChild(svgEl('rect', {
+              x: sx1, y: barY + 1, width: Math.max(3, sx2 - sx1), height: barH - 2, rx: 4,
+              fill: 'url(#fifo-stripes)', stroke: 'var(--error)', 'stroke-width': 1.3
+            }));
+            for (let f = 1; f <= res.fifoFrames; f++) {
+              const slotT = res.flip - f * res.fifoInterval;
+              if (slotT > res.gpuEnd + 1) {
+                const dx = xForMs(slotT);
+                lanesG.appendChild(svgEl('line', {
+                  x1: dx, y1: barY + 1, x2: dx, y2: barY + barH - 1,
+                  stroke: 'var(--error)', 'stroke-width': 1, 'stroke-dasharray': '3 2'
+                }));
+              }
+            }
+            const label = res.fifoCause === 'gamescope'
+              ? `Gamescope FIFO: ${res.fifoFrames} old frame${res.fifoFrames > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`
+              : `VSync FIFO Queue: ${res.fifoFrames} frame${res.fifoFrames > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`;
+            if (sx2 - sx1 > 210) {
+              lanesG.appendChild(svgEl('text', {
+                x: (sx1 + sx2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': '12', 'font-weight': '600'
+              }, label));
+            } else {
+              lanesG.appendChild(svgEl('text', {
+                x: Math.min(RIGHT_X - 210, sx2 + 6), y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'font-weight': '600'
+              }, label));
+            }
+          } else if (res.vblankWait > 0.3) {
+            lanesG.appendChild(svgEl('rect', {
+              x: sx1, y: barY + 1, width: Math.max(3, sx2 - sx1), height: barH - 2, rx: 4,
+              fill: 'var(--warning)', 'fill-opacity': 0.82
+            }));
+            lanesG.appendChild(svgEl('text', {
+              x: sx2 + 6, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+            }, `Wait for VBlank (+${res.vblankWait.toFixed(1)}ms) → Flip @ ${res.flip.toFixed(1)}ms`));
+          } else {
+            lanesG.appendChild(svgEl('circle', { cx: sx1, cy: barY + barH / 2, r: 5, fill: 'var(--success)' }));
+            const instantTag = res.tears
+              ? '0 ms wait — Immediate async flip (tears mid-scanout!)'
+              : `0 ms wait — Instant VRR flip @ ${res.flip.toFixed(1)}ms`;
+            lanesG.appendChild(svgEl('text', {
+              x: sx1 + 10, y: barY + 19, fill: 'var(--success)', 'font-size': '12', 'font-weight': '600'
+            }, instantTag));
+          }
+        }
+
+        if (lane.key === 'tv') {
+          const tx1 = xForMs(res.scanStart);
+          const tx2 = xForMs(res.scanStart + res.scanDur);
+          lanesG.appendChild(svgEl('rect', {
+            x: tx1, y: barY + 1, width: Math.max(4, tx2 - tx1), height: barH - 2, rx: 4,
+            fill: 'var(--success)', 'fill-opacity': 0.88
+          }));
+          const midX = xForMs(res.mid);
+          lanesG.appendChild(svgEl('circle', {
+            cx: midX, cy: barY + barH / 2, r: 4.5,
+            fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5
+          }));
+          const tvLabel = res.tears
+            ? `⚡ Mid-screen tear • midpoint @ ${res.mid.toFixed(1)}ms`
+            : `Visible midpoint @ ${res.mid.toFixed(1)}ms`;
+          if (RIGHT_X - tx2 > 190) {
+            lanesG.appendChild(svgEl('text', {
+              x: tx2 + 8, y: barY + 19, fill: 'var(--text)', 'font-size': '12'
+            }, tvLabel));
+          } else {
+            lanesG.appendChild(svgEl('text', {
+              x: tx1 - 8, y: barY + 19, 'text-anchor': 'end', fill: 'var(--text)', 'font-size': '12'
+            }, tvLabel));
+          }
+        }
+      });
+
+      const handoffs = [
+        { t: res.cpuEnd, y1: TOP_Y + 43, y2: TOP_Y + LANE_H + 13 },
+        { t: res.gpuEnd, y1: TOP_Y + LANE_H + 43, y2: TOP_Y + 2 * LANE_H + 13 },
+        { t: res.flip,   y1: TOP_Y + 2 * LANE_H + 43, y2: TOP_Y + 3 * LANE_H + 13 }
+      ];
+      handoffs.forEach(h => {
+        const hx = xForMs(h.t);
+        lanesG.appendChild(svgEl('line', {
+          x1: hx, y1: h.y1, x2: hx, y2: h.y2,
+          stroke: 'var(--muted)', 'stroke-width': 1.2, 'stroke-dasharray': '2 2', 'stroke-opacity': 0.75
+        }));
+      });
+
+      const bracketY = TOP_Y + lanes.length * LANE_H + 14;
+      const bx1 = xForMs(state.pressMs);
+      const bx2 = xForMs(res.mid);
+      const totalColor = res.fifoFrames > 0 ? 'var(--error)' : (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--primary)';
+      lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY, x2: bx2, y2: bracketY, stroke: totalColor, 'stroke-width': 2 }));
+      lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY - 5, x2: bx1, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
+      lanesG.appendChild(svgEl('line', { x1: bx2, y1: bracketY - 5, x2: bx2, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
+      lanesG.appendChild(svgEl('text', {
+        x: Math.min(RIGHT_X - 85, Math.max(LEFT_X + 85, (bx1 + bx2) / 2)),
+        y: bracketY + 17,
+        'text-anchor': 'middle',
+        fill: 'var(--text)',
+        'font-size': '12',
+        'font-weight': '600',
+        'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
+      }, `Total Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
+
+      if (pinRes) {
+        const py0 = bracketY + 30;
+        lanesG.appendChild(svgEl('line', {
+          x1: 6, y1: py0, x2: RIGHT_X + 10, y2: py0,
+          stroke: 'var(--border)', 'stroke-width': 1, 'stroke-dasharray': '4 3'
+        }));
+        lanesG.appendChild(svgEl('text', {
+          x: 8, y: py0 + 22, fill: 'var(--muted)', 'font-size': '12', 'font-weight': '600'
+        }, 'Pinned Baseline (A)'));
+        lanesG.appendChild(svgEl('text', {
+          x: 8, y: py0 + 38, fill: 'var(--muted)', 'font-size': '12',
+          'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
+        }, `${pinRes.latency.toFixed(1)} ms (avg ${pinAvg.toFixed(0)})`));
+
+        const pbarY = py0 + 12;
+        const pbarH = 22;
+        lanesG.appendChild(svgEl('rect', {
+          x: LEFT_X, y: pbarY, width: PLOT_W, height: pbarH, rx: 5,
+          fill: 'var(--surface-alt)', 'fill-opacity': 0.5,
+          stroke: 'var(--divider)', 'stroke-width': 1
+        }));
+
+        const segs = [
+          { a: state.pressMs, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)' },
+          { a: pinRes.poll, b: pinRes.cpuEnd, fill: 'var(--cpu)' },
+          { a: pinRes.gpuStart, b: pinRes.gpuEnd, fill: 'var(--gpu)' },
+          { a: pinRes.gpuEnd, b: pinRes.flip, fill: pinRes.fifoWait > 0 ? 'url(#fifo-stripes)' : 'var(--warning)' },
+          { a: pinRes.scanStart, b: pinRes.scanStart + pinRes.scanDur, fill: 'var(--success)' }
+        ];
+        segs.forEach(s => {
+          if (s.b - s.a > 0.3) {
+            lanesG.appendChild(svgEl('rect', {
+              x: xForMs(s.a), y: pbarY + 2, width: Math.max(2, xForMs(s.b) - xForMs(s.a)), height: pbarH - 4, rx: 2,
+              fill: s.fill, 'fill-opacity': 0.65,
+              stroke: s.stroke || 'none', 'stroke-width': s.stroke ? 1 : 0
+            }));
+          }
+        });
+        lanesG.appendChild(svgEl('circle', {
+          cx: xForMs(pinRes.mid), cy: pbarY + pbarH / 2, r: 3.5,
+          fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.2
+        }));
+        lanesG.appendChild(svgEl('text', {
+          x: LEFT_X + 6, y: py0 + 51, fill: 'var(--muted)', 'font-size': '12'
+        }, `A: ${configSummary(state.pinned.cfg)}`));
+      }
+
+      const px = xForMs(state.pressMs);
+      overlayG.appendChild(svgEl('line', {
+        x1: px, y1: TOP_Y - 8, x2: px, y2: totalH - 6,
+        stroke: 'var(--error)', 'stroke-width': 2, 'stroke-dasharray': '5 3'
+      }));
+      overlayG.appendChild(svgEl('rect', {
+        x: Math.max(LEFT_X - 8, px - 38), y: 2, width: 76, height: 18, rx: 4, fill: 'var(--error)'
+      }));
+      overlayG.appendChild(svgEl('text', {
+        x: Math.max(LEFT_X + 30, px), y: 15,
+        'text-anchor': 'middle', fill: 'var(--primary-fg)', 'font-size': '12', 'font-weight': '600'
+      }, 'PRESS'));
+
+      const parts = [
+        { label: 'Poll Wait', ms: res.pollWait, color: 'var(--muted)' },
+        { label: 'CPU', ms: res.cpu, color: 'var(--cpu)' },
+        ...(res.gpuQueueDelay > 0.3 ? [{ label: 'GPU Queue', ms: res.gpuQueueDelay, color: 'var(--warning)' }] : []),
+        { label: 'GPU', ms: res.gpu, color: 'var(--gpu)' },
+        ...(res.fifoWait > 0.3 ? [{ label: 'FIFO Backlog', ms: res.fifoWait, color: 'var(--error)' }] : []),
+        ...(res.vblankWait > 0.3 ? [{ label: 'VBlank Wait', ms: res.vblankWait, color: 'var(--warning)' }] : []),
+        { label: 'TV Proc + ½ Scan', ms: TV_PROC_MS + res.scanDur * 0.5, color: 'var(--success)' }
+      ];
+      document.getElementById('stage-breakdown').innerHTML =
+        `<span style="color:var(--muted);font-weight:600;margin-right:2px">Breakdown:</span>` +
+        parts.map(p => `
+          <span class="chip mono">
+            <span class="dot" style="background:${p.color}"></span>
+            ${p.label}: ${p.ms.toFixed(1)}ms
+          </span>
+        `).join('');
+
+      document.getElementById('diagnostics').innerHTML = res.notes.map(n => {
+        const borderVar = n.level === 'warning' ? 'var(--warning)' : n.level === 'success' ? 'var(--success)' : 'var(--border)';
+        const titleVar = n.level === 'warning' ? 'var(--warning)' : n.level === 'success' ? 'var(--success)' : 'var(--primary)';
+        return `
+          <div class="diag-card" style="border: 1px solid ${borderVar};">
+            <span class="diag-title" style="color:${titleVar};">${n.title}:</span>
+            <span class="diag-text">${n.text}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Theme toggle (defaults to system prefers-color-scheme)
+    const themeBtn = document.getElementById('theme-btn');
+    function currentIsDark() {
+      const explicit = document.documentElement.getAttribute('data-theme');
+      if (explicit) return explicit === 'dark';
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    function updateThemeBtnLabel() {
+      themeBtn.textContent = currentIsDark() ? 'Light Mode' : 'Dark Mode';
+    }
+    themeBtn.addEventListener('click', () => {
+      document.documentElement.setAttribute('data-theme', currentIsDark() ? 'light' : 'dark');
+      updateThemeBtnLabel();
+    });
+    updateThemeBtnLabel();
+
+    // Toggle buttons
+    document.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.group;
+        const v = btn.dataset.val;
+        if (g === 'inGameVsync' || g === 'allowTearing' || g === 'vrr' || g === 'overlayOrComp') {
+          state[g] = (v === 'true');
+        } else if (g === 'load') {
+          state[g] = v;
+        } else {
+          state[g] = Number(v);
+        }
+        syncButtonsFromState();
+        render();
+      });
+    });
+
+    // Presets
+    const PRESETS = {
+      tearing120: { inGameCap: 120, inGameVsync: false, load: 'ultra', sysLimit: 0, allowTearing: true, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 1 },
+      fixed40:    { inGameCap: 40,  inGameVsync: true,  load: 'typical', sysLimit: 0, allowTearing: false, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 3 },
+      vrr60:      { inGameCap: 60,  inGameVsync: false, load: 'light', sysLimit: 0, allowTearing: false, vrr: true, overlayOrComp: false, hz: 120, maxFrameLatency: 3 },
+      gs30:       { inGameCap: 0,   inGameVsync: false, load: 'typical', sysLimit: 30, allowTearing: false, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 3 }
+    };
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Object.assign(state, PRESETS[btn.dataset.preset]);
+        syncButtonsFromState();
+        render();
+      });
+    });
+
+    // Pin Baseline A
+    document.getElementById('pin-btn').addEventListener('click', () => {
+      const snap = {
+        inGameCap: state.inGameCap,
+        inGameVsync: state.inGameVsync,
+        load: state.load,
+        sysLimit: state.sysLimit,
+        allowTearing: state.allowTearing,
+        vrr: state.vrr,
+        overlayOrComp: state.overlayOrComp,
+        hz: state.hz,
+        maxFrameLatency: state.maxFrameLatency
+      };
+      state.pinned = { cfg: snap, avg: computeAverage(snap) };
+      render();
+    });
+    document.getElementById('clear-pin-btn').addEventListener('click', () => {
+      state.pinned = null;
+      render();
+    });
+
+    // Slider & SVG click/drag
+    const slider = document.getElementById('press-slider');
+    slider.addEventListener('input', () => {
+      state.pressMs = parseFloat(slider.value);
+      render();
+    });
+
+    const svg = document.getElementById('timeline-svg');
+    function updatePressFromClientX(clientX) {
+      const rect = svg.getBoundingClientRect();
+      const svgX = ((clientX - rect.left) / rect.width) * 920;
+      const ms = Math.max(0, Math.min(45, Math.round(msForX(svgX) * 2) / 2));
+      state.pressMs = ms;
+      slider.value = String(ms);
+      render();
+    }
+    svg.addEventListener('pointerdown', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const svgX = ((e.clientX - rect.left) / rect.width) * 920;
+      if (svgX >= LEFT_X - 10) {
+        state.dragging = true;
+        svg.setPointerCapture(e.pointerId);
+        updatePressFromClientX(e.clientX);
+      }
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (state.dragging) updatePressFromClientX(e.clientX);
+    });
+    svg.addEventListener('pointerup', () => { state.dragging = false; });
+    svg.addEventListener('pointercancel', () => { state.dragging = false; });
+
+    syncButtonsFromState();
+    render();
+  </script>
+</body>
+</html>
