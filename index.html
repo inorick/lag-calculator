@@ -603,7 +603,6 @@
         <button class="btn" data-preset="fixed40">40 FPS @ 120 Hz</button>
         <button class="btn" data-preset="vrr60">VRR 60 FPS</button>
         <button class="btn" data-preset="gs30">SteamOS 30 FIFO</button>
-        <button id="theme-btn" class="btn" title="Switch light / dark theme">Theme</button>
       </div>
     </header>
 
@@ -861,17 +860,23 @@
       const hwPeriod = Math.max(cpu, gpu) + 0.8;
       const inGamePeriod = cfg.inGameCap > 0 ? (1000 / cfg.inGameCap) : 0;
 
-      // Gamescope limiter period (steamcompmgr.cpp:7354 & 7371)
+      // Gamescope limiter period (steamcompmgr.cpp:7354 & 7369-7375)
       let gsPeriod = 0;
+      let gsDivisor = 1;
       let gsDivisorSnap = null;
+      let gsCappedByRefresh = false;
       if (cfg.sysLimit > 0) {
         if (cfg.vrr) {
           gsPeriod = Math.max(vblank, 1000 / cfg.sysLimit);
-        } else {
-          const div = Math.max(1, Math.floor(cfg.hz / cfg.sysLimit));
-          gsPeriod = div * vblank;
-          const snappedFps = Math.round(cfg.hz / div);
+        } else if (cfg.hz > cfg.sysLimit) {
+          gsDivisor = Math.floor(cfg.hz / cfg.sysLimit);
+          gsPeriod = gsDivisor * vblank;
+          const snappedFps = Math.round(cfg.hz / gsDivisor);
           if (snappedFps !== cfg.sysLimit) gsDivisorSnap = snappedFps;
+        } else {
+          gsDivisor = 1;
+          gsPeriod = vblank;
+          if (cfg.sysLimit > cfg.hz) gsCappedByRefresh = true;
         }
       }
 
@@ -905,6 +910,7 @@
       const cpuBound = hwBound && (cpu >= gpu);
 
       let fifoFrames = 0;
+      let fifoFramesAfterGpu = 0;
       let fifoInterval = 0;
       let fifoCause = null;
 
@@ -938,9 +944,12 @@
         tears = true;
       } else if (flipType === 'VRR') {
         if (fifoFrames > 0) {
-          const baseSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
-          flip = baseSlot + fifoFrames * fifoInterval;
-          fifoWait = flip - gpuEnd;
+          const earliestGpuSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          const queuedSlot = poll + (fifoFrames + 1) * fifoInterval;
+          flip = Math.max(earliestGpuSlot, queuedSlot);
+          fifoFramesAfterGpu = Math.max(0, Math.round((flip - earliestGpuSlot) / fifoInterval));
+          if (fifoFramesAfterGpu > 0) fifoWait = flip - gpuEnd;
+          else vblankWait = flip - gpuEnd;
         } else if (effPeriod <= vblank + 0.15) {
           flip = Math.ceil(gpuEnd / vblank) * vblank;
           vblankWait = flip - gpuEnd;
@@ -949,9 +958,12 @@
         }
       } else {
         if (fifoFrames > 0) {
-          const baseSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
-          flip = baseSlot + fifoFrames * fifoInterval;
-          fifoWait = flip - gpuEnd;
+          const earliestGpuSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          const queuedSlot = poll + (fifoFrames + 1) * fifoInterval;
+          flip = Math.max(earliestGpuSlot, queuedSlot);
+          fifoFramesAfterGpu = Math.max(0, Math.round((flip - earliestGpuSlot) / fifoInterval));
+          if (fifoFramesAfterGpu > 0) fifoWait = flip - gpuEnd;
+          else vblankWait = flip - gpuEnd;
         } else {
           flip = Math.ceil(gpuEnd / vblank) * vblank;
           vblankWait = flip - gpuEnd;
@@ -959,8 +971,14 @@
       }
 
       const scanStart = flip + TV_PROC_MS;
-      const scanDur = (flipType === 'VRR') ? (1000 / 120) : vblank;
-      const mid = scanStart + scanDur * 0.5;
+      // Active panel scanout always runs at the current output mode's max refresh rate (1000 / cfg.hz), including under VRR.
+      const scanDur = vblank;
+      // Under Async tearing, flip occurs mid-scanout at beam height tearFrac; screen center (50%) updates when the beam next crosses 0.5.
+      const tearFrac = tears ? ((((flip % vblank) + vblank) % vblank) / vblank) : 0;
+      const centerScanOffset = tears
+        ? (tearFrac <= 0.5 ? (0.5 - tearFrac) : (1.5 - tearFrac)) * vblank
+        : scanDur * 0.5;
+      const mid = scanStart + centerScanOffset;
       const latency = mid - pressMs;
 
       const notes = [];
@@ -979,7 +997,10 @@
         notes.push({ level: 'info', title: 'VRR overrides Allow Tearing', text: 'In steamcompmgr.cpp:11472, FlipType::VRR takes precedence over FlipType::Async while inside the VRR range.' });
       }
       if (gsDivisorSnap) {
-        notes.push({ level: 'warning', title: `Gamescope divisor snap: ${cfg.sysLimit} FPS → ${gsDivisorSnap} FPS`, text: `At fixed ${cfg.hz} Hz, steamcompmgr.cpp:7371 uses integer division (${cfg.hz} / ${cfg.sysLimit} = ${Math.floor(cfg.hz / cfg.sysLimit)}), snapping the paced rate to ${gsDivisorSnap} FPS.` });
+        notes.push({ level: 'warning', title: `Gamescope divisor snap: ${cfg.sysLimit} FPS → ${gsDivisorSnap} FPS`, text: `At fixed ${cfg.hz} Hz, steamcompmgr.cpp:7371 uses integer division (${cfg.hz} / ${cfg.sysLimit} = ${gsDivisor}), snapping the paced rate to ${gsDivisorSnap} FPS.` });
+      }
+      if (gsCappedByRefresh) {
+        notes.push({ level: 'info', title: `System Limiter (${cfg.sysLimit} FPS) capped by ${cfg.hz} Hz refresh`, text: `In steamcompmgr.cpp:7369, nRefreshHz > nTargetFPS is false, so Gamescope paces at native ${cfg.hz} Hz (divisor 1) while still forcing FIFO.` });
       }
       if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo) {
         notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch LG C1 Output to 120 Hz for smooth 3:3 pacing.' });
@@ -998,26 +1019,32 @@
       } else if (cpuBound && fifoFrames === 0) {
         notes.push({ level: 'info', title: 'CPU-limited workload', text: `CPU simulation (${cpu.toFixed(1)} ms) is slower than or equal to GPU (${gpu.toFixed(1)} ms), so the GPU finishes early and stays idle between frames—no GPU render queue builds up.` });
       }
-      if (fifoFrames > 0) {
+      if (fifoFramesAfterGpu > 0) {
         if (fifoCause === 'gamescope') {
           notes.push({
             level: 'warning',
-            title: `Gamescope FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
+            title: `Gamescope FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
             text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
           });
         } else if (fifoCause === 'vsync_ceiling') {
           notes.push({
             level: 'warning',
-            title: `Uncapped VSync FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
-            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, so DXVK's swapchain fills to ${fifoFrames} queued frame${fifoFrames > 1 ? 's' : ''} (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game, or switch the LG C1 to 120 Hz.`
+            title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
+            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game, or switch the LG C1 to 120 Hz.`
           });
         } else if (fifoCause === 'vrr_ceiling') {
           notes.push({
             level: 'warning',
-            title: `VRR + VSync ceiling FIFO backlog (${fifoFrames} old frame${fifoFrames > 1 ? 's' : ''} queued)`,
-            text: `Uncapped rendering hits the ${cfg.hz} Hz VRR ceiling with VSync ON, falling back to full FIFO queueing (+${fifoWait.toFixed(1)} ms). Cap 3–4 FPS below ${cfg.hz} Hz in-game or turn VSync OFF.`
+            title: `VRR + VSync ceiling FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
+            text: `Uncapped rendering hits the ${cfg.hz} Hz VRR ceiling with VSync ON, falling back to FIFO queueing (+${fifoWait.toFixed(1)} ms). Cap 3–4 FPS below ${cfg.hz} Hz in-game or turn VSync OFF.`
           });
         }
+      } else if (fifoFrames > 0) {
+        notes.push({
+          level: 'info',
+          title: 'FIFO queue absorbed during render (maxFrameLatency = 1)',
+          text: `CPU + GPU (${(cpu + gpu).toFixed(1)} ms) exceeds one ${fifoInterval.toFixed(1)} ms refresh slot, so the single queued frame already flipped before GPU finished—leaving only normal vblank alignment (+${vblankWait.toFixed(1)} ms).`
+        });
       }
       if (notes.length === 0) {
         notes.push({ level: 'success', title: 'Clean, well-matched configuration', text: flipType === 'VRR'
@@ -1030,19 +1057,22 @@
       return {
         cfg: { ...cfg },
         poll, cpuEnd, gpuStart, gpuEnd, flip, scanStart, scanDur, mid,
+        tearFrac, centerScanOffset,
         pollWait: poll - pressMs,
         cpu, gpu, gpuQueueDelay, vblankWait, fifoWait,
-        fifoFrames, fifoInterval, fifoCause,
+        fifoFrames, fifoFramesAfterGpu, fifoInterval, fifoCause,
         flipType, tears, effPeriod, achievedFps, latency, notes
       };
     }
 
     function computeAverage(cfg) {
-      const samples = 48;
-      const baseSpan = Math.max(1000 / Math.min(cfg.inGameCap || 60, cfg.sysLimit || 60, cfg.hz), 16.67);
+      const probe = simulate(cfg, 0);
+      const vblank = 1000 / cfg.hz;
+      const span = Math.max(probe.effPeriod, vblank, probe.fifoInterval || 0) * 6;
+      const samples = 180;
       let sum = 0;
       for (let i = 0; i < samples; i++) {
-        sum += simulate(cfg, (i / samples) * baseSpan).latency;
+        sum += simulate(cfg, ((i + 0.5) / samples) * span).latency;
       }
       return sum / samples;
     }
@@ -1172,7 +1202,7 @@
       const lanes = [
         { key: 'engine', label: '1. Input & CPU', sub: `Poll → ${state.cpuMs.toFixed(1)} ms CPU` },
         { key: 'gpu',    label: '2. GPU Render',  sub: `${state.gpuMs.toFixed(1)} ms render` },
-        { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFrames > 0 ? `FIFO (${res.fifoFrames} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
+        { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFramesAfterGpu > 0 ? `FIFO (${res.fifoFramesAfterGpu} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
         { key: 'tv',     label: '4. LG C1 Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
       ];
 
@@ -1299,13 +1329,13 @@
           const sx2 = xForMs(res.flip);
           if (res.fifoWait > 0.3) {
             const fifoTitle = res.fifoCause === 'gamescope' ? 'Gamescope FIFO Backlog' : 'VSync FIFO Backlog';
-            const fifoDesc = `Frame waits behind ${res.fifoFrames} already-queued older frame${res.fifoFrames > 1 ? 's' : ''} in the FIFO swapchain.`;
+            const fifoDesc = `Frame waits behind ${res.fifoFramesAfterGpu} remaining older frame${res.fifoFramesAfterGpu > 1 ? 's' : ''} in the FIFO swapchain before flipping.`;
             lanesG.appendChild(svgEl('rect', {
               x: sx1, y: barY + 1, width: Math.max(3, sx2 - sx1), height: barH - 2, rx: 4,
               fill: 'url(#fifo-stripes)', stroke: 'var(--error)', 'stroke-width': 1.3,
               ...tipAttrs(fifoTitle, res.fifoWait, res.gpuEnd, res.flip, 'var(--error)', fifoDesc)
             }));
-            for (let f = 1; f <= res.fifoFrames; f++) {
+            for (let f = 1; f <= res.fifoFramesAfterGpu; f++) {
               const slotT = res.flip - f * res.fifoInterval;
               if (slotT > res.gpuEnd + 1) {
                 const dx = xForMs(slotT);
@@ -1316,8 +1346,8 @@
               }
             }
             const label = res.fifoCause === 'gamescope'
-              ? `Gamescope FIFO: ${res.fifoFrames} old frame${res.fifoFrames > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`
-              : `VSync FIFO Queue: ${res.fifoFrames} frame${res.fifoFrames > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`;
+              ? `Gamescope FIFO: ${res.fifoFramesAfterGpu} old frame${res.fifoFramesAfterGpu > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`
+              : `VSync FIFO Queue: ${res.fifoFramesAfterGpu} frame${res.fifoFramesAfterGpu > 1 ? 's' : ''} ahead (+${res.fifoWait.toFixed(1)}ms)`;
             if (sx2 - sx1 > 210) {
               lanesG.appendChild(svgEl('text', {
                 x: (sx1 + sx2) / 2, y: barY + 19, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': '12', 'font-weight': '600', 'pointer-events': 'none'
@@ -1357,17 +1387,14 @@
         if (lane.key === 'tv') {
           const tx1 = xForMs(res.scanStart);
           const tx2 = xForMs(res.scanStart + res.scanDur);
+          const tearPct = Math.round(res.tearFrac * 100);
+          const tvDesc = res.tears
+            ? `Async tear at ${tearPct}% screen height after ${TV_PROC_MS.toFixed(1)} ms TV processing; full refresh takes ${res.scanDur.toFixed(1)} ms and screen center updates in +${(TV_PROC_MS + res.centerScanOffset).toFixed(1)} ms.`
+            : `Full top-to-bottom sweep (${res.scanDur.toFixed(1)} ms at ${state.hz} Hz) after ${TV_PROC_MS.toFixed(1)} ms TV processing. Screen midpoint reached in +${(TV_PROC_MS + res.centerScanOffset).toFixed(1)} ms.`;
           lanesG.appendChild(svgEl('rect', {
             x: tx1, y: barY + 1, width: Math.max(4, tx2 - tx1), height: barH - 2, rx: 4,
             fill: 'var(--success)', 'fill-opacity': 0.88,
-            ...tipAttrs(
-              'LG C1 Scanout',
-              res.scanDur,
-              res.scanStart,
-              res.scanStart + res.scanDur,
-              'var(--success)',
-              `Full top-to-bottom sweep (${res.scanDur.toFixed(1)} ms) after ${TV_PROC_MS.toFixed(1)} ms TV processing. Screen midpoint reached in +${(TV_PROC_MS + res.scanDur * 0.5).toFixed(1)} ms.`
-            )
+            ...tipAttrs('LG C1 Scanout', res.scanDur, res.scanStart, res.scanStart + res.scanDur, 'var(--success)', tvDesc)
           }));
           const midX = xForMs(res.mid);
           lanesG.appendChild(svgEl('circle', {
@@ -1375,9 +1402,9 @@
             fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.5, 'pointer-events': 'none'
           }));
           const tvLabel = res.tears
-            ? `⚡ Mid-screen tear • midpoint @ ${res.mid.toFixed(1)}ms`
+            ? `⚡ Tear @ ${tearPct}% height • midpoint @ ${res.mid.toFixed(1)}ms`
             : `Visible midpoint @ ${res.mid.toFixed(1)}ms`;
-          if (RIGHT_X - tx2 > 190) {
+          if (RIGHT_X - tx2 > 220) {
             lanesG.appendChild(svgEl('text', {
               x: tx2 + 8, y: barY + 19, fill: 'var(--text)', 'font-size': '12', 'pointer-events': 'none'
             }, tvLabel));
@@ -1405,7 +1432,7 @@
       const bracketY = TOP_Y + lanes.length * LANE_H + 14;
       const bx1 = xForMs(state.pressMs);
       const bx2 = xForMs(res.mid);
-      const totalColor = res.fifoFrames > 0 ? 'var(--error)' : (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--primary)';
+      const totalColor = res.fifoFramesAfterGpu > 0 ? 'var(--error)' : (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--primary)';
       lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY, x2: bx2, y2: bracketY, stroke: totalColor, 'stroke-width': 2 }));
       lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY - 5, x2: bx1, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
       lanesG.appendChild(svgEl('line', { x1: bx2, y1: bracketY - 5, x2: bx2, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
@@ -1488,7 +1515,7 @@
         { label: 'GPU', ms: res.gpu, color: 'var(--gpu)' },
         ...(res.fifoWait > 0.3 ? [{ label: 'FIFO Backlog', ms: res.fifoWait, color: 'var(--error)' }] : []),
         ...(res.vblankWait > 0.3 ? [{ label: 'VBlank Wait', ms: res.vblankWait, color: 'var(--warning)' }] : []),
-        { label: 'TV Proc + ½ Scan', ms: TV_PROC_MS + res.scanDur * 0.5, color: 'var(--success)' }
+        { label: res.tears ? 'TV + Scan to Mid' : 'TV Proc + ½ Scan', ms: TV_PROC_MS + res.centerScanOffset, color: 'var(--success)' }
       ];
       document.getElementById('stage-breakdown').innerHTML =
         `<span style="color:var(--muted);font-weight:600;margin-right:2px">Breakdown:</span>` +
@@ -1510,22 +1537,6 @@
         `;
       }).join('');
     }
-
-    // Theme toggle (defaults to system prefers-color-scheme)
-    const themeBtn = document.getElementById('theme-btn');
-    function currentIsDark() {
-      const explicit = document.documentElement.getAttribute('data-theme');
-      if (explicit) return explicit === 'dark';
-      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    }
-    function updateThemeBtnLabel() {
-      themeBtn.textContent = currentIsDark() ? 'Light Mode' : 'Dark Mode';
-    }
-    themeBtn.addEventListener('click', () => {
-      document.documentElement.setAttribute('data-theme', currentIsDark() ? 'light' : 'dark');
-      updateThemeBtnLabel();
-    });
-    updateThemeBtnLabel();
 
     // Toggle buttons
     document.querySelectorAll('.seg-btn').forEach(btn => {
