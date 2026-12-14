@@ -638,12 +638,15 @@
             <span>Simulated Game Workload</span>
             <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">13.0 ms total</span>
           </div>
-          <div class="seg-grid cols-4" role="group" aria-label="Steam Deck Workload Presets">
+          <div class="seg-grid cols-5" role="group" aria-label="Steam Deck Workload Presets">
+            <button class="load-preset-btn" data-load-preset="veryLight" data-active="false" title="Very light Steam Deck game (2D/indie): 2.0 ms CPU + 3.3 ms GPU (~240 FPS uncapped)">
+              <span>V. Light</span><span class="load-preset-sub mono">240 FPS</span>
+            </button>
             <button class="load-preset-btn" data-load-preset="light" data-active="false" title="Light Steam Deck game: 3.5 ms CPU + 7.5 ms GPU (~120 FPS uncapped)">
               <span>Light</span><span class="load-preset-sub mono">120 FPS</span>
             </button>
             <button class="load-preset-btn" data-load-preset="medium" data-active="true" title="Medium Steam Deck game: 6.0 ms CPU + 15.5 ms GPU (~60 FPS uncapped)">
-              <span>Medium</span><span class="load-preset-sub mono">60 FPS</span>
+              <span>Med</span><span class="load-preset-sub mono">60 FPS</span>
             </button>
             <button class="load-preset-btn" data-load-preset="heavy" data-active="false" title="Heavy Steam Deck game: 8.0 ms CPU + 21.5 ms GPU (~45 FPS uncapped)">
               <span>Heavy</span><span class="load-preset-sub mono">45 FPS</span>
@@ -655,17 +658,17 @@
           <div class="workload-rows">
             <div class="workload-row">
               <label for="cpu-input" class="workload-tag"><span class="dot" style="background: var(--cpu)"></span>CPU</label>
-              <input id="cpu-slider" type="range" min="1" max="25" step="0.5" value="4.5" style="accent-color: var(--cpu)" aria-label="CPU frame time slider" />
+              <input id="cpu-slider" type="range" min="1" max="25" step="0.1" value="6.0" style="accent-color: var(--cpu)" aria-label="CPU frame time slider" />
               <span class="num-input-wrap">
-                <input id="cpu-input" class="num-input mono" type="number" min="0.5" max="50" step="0.5" value="4.5" aria-label="CPU frame time in ms" />
+                <input id="cpu-input" class="num-input mono" type="number" min="0.5" max="50" step="0.1" value="6.0" aria-label="CPU frame time in ms" />
                 <span class="workload-unit">ms</span>
               </span>
             </div>
             <div class="workload-row">
               <label for="gpu-input" class="workload-tag"><span class="dot" style="background: var(--gpu)"></span>GPU</label>
-              <input id="gpu-slider" type="range" min="1" max="35" step="0.5" value="8.5" style="accent-color: var(--gpu)" aria-label="GPU frame time slider" />
+              <input id="gpu-slider" type="range" min="1" max="35" step="0.1" value="15.5" style="accent-color: var(--gpu)" aria-label="GPU frame time slider" />
               <span class="num-input-wrap">
-                <input id="gpu-input" class="num-input mono" type="number" min="0.5" max="60" step="0.5" value="8.5" aria-label="GPU frame time in ms" />
+                <input id="gpu-input" class="num-input mono" type="number" min="0.5" max="60" step="0.1" value="15.5" aria-label="GPU frame time in ms" />
                 <span class="workload-unit">ms</span>
               </span>
             </div>
@@ -1083,6 +1086,7 @@
     }
 
     const WORKLOAD_PRESETS = {
+      veryLight: { cpuMs: 2.0,  gpuMs: 3.3 },
       light:     { cpuMs: 3.5,  gpuMs: 7.5 },
       medium:    { cpuMs: 6.0,  gpuMs: 15.5 },
       heavy:     { cpuMs: 8.0,  gpuMs: 21.5 },
