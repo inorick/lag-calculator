@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Steam Deck → LG C1 Frame Pipeline &amp; Latency Simulator</title>
+  <title>Steam Deck → TV Frame Pipeline &amp; Latency Simulator</title>
   <style>
     :root {
       --bg: #f6f7f9;
@@ -574,8 +574,8 @@
     <!-- Header -->
     <header class="header">
       <div>
-        <h1>Steam Deck → LG C1 Frame Pipeline Simulator</h1>
-        <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and LG C1 settings to trace how input moves from poll to screen.</p>
+        <h1>Steam Deck → TV Frame Pipeline Simulator</h1>
+        <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and TV settings to trace how input moves from poll to screen.</p>
       </div>
     </header>
 
@@ -725,13 +725,13 @@
         </div>
       </div>
 
-      <!-- Panel 3: LG C1 & DXVK -->
+      <!-- Panel 3: TV & DXVK -->
       <div class="card panel">
-        <div class="panel-title">3. LG C1 &amp; DXVK</div>
+        <div class="panel-title">3. TV &amp; DXVK</div>
 
         <div class="field">
-          <div class="field-label">LG C1 Output Refresh</div>
-          <div class="seg-grid cols-2" role="group" aria-label="LG C1 Refresh Rate">
+          <div class="field-label">TV Output Refresh</div>
+          <div class="seg-grid cols-2" role="group" aria-label="TV Refresh Rate">
             <button class="seg-btn" data-group="hz" data-val="60" data-active="false">60 Hz (16.7 ms)</button>
             <button class="seg-btn" data-group="hz" data-val="120" data-active="true">120 Hz (8.3 ms)</button>
           </div>
@@ -763,7 +763,7 @@
           <span class="legend-item"><span class="swatch" style="background: var(--gpu)"></span>GPU</span>
           <span class="legend-item"><span class="swatch" style="background: var(--warning)"></span>VBlank Wait</span>
           <span class="legend-item"><span class="swatch" style="background: var(--error)"></span>FIFO Queue</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>LG C1 Scanout</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>TV Scanout</span>
         </div>
         <span>Hover/tap any block for timing • Worst-case input timing</span>
       </div>
@@ -980,10 +980,10 @@
         notes.push({ level: 'info', title: `System Limiter (${cfg.sysLimit} FPS) capped by ${cfg.hz} Hz refresh`, text: `In steamcompmgr.cpp:7369, nRefreshHz > nTargetFPS is false, so Gamescope paces at native ${cfg.hz} Hz (divisor 1) while still forcing FIFO.` });
       }
       if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo && Math.abs(achievedFps - 40) < 0.5) {
-        notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch LG C1 Output to 120 Hz for smooth 3:3 pacing.' });
+        notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch TV Output to 120 Hz for smooth 3:3 pacing.' });
       }
       if (cfg.vrr && achievedFps < 40) {
-        notes.push({ level: 'warning', title: 'Below LG C1 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
+        notes.push({ level: 'warning', title: 'Below TV 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
       }
       if (vrrAtCeiling) {
         notes.push({ level: 'info', title: 'Hitting the VRR max-Hz ceiling', text: `At ${achievedFps.toFixed(0)} FPS on ${cfg.hz} Hz VRR, frames hit the top of the VRR window. Capping 3–4 FPS below max Hz (e.g., ${cfg.hz - 4} FPS in-game) keeps you inside VRR with zero ceiling lag.` });
@@ -1010,7 +1010,7 @@
             text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
           });
         } else if (fifoCause === 'vsync_ceiling') {
-          const switchHint = cfg.hz < 120 ? ', or switch the LG C1 to 120 Hz' : '';
+          const switchHint = cfg.hz < 120 ? ', or switch the TV to 120 Hz' : '';
           notes.push({
             level: 'warning',
             title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
@@ -1205,7 +1205,7 @@
         { key: 'engine', label: '1. Input & CPU', sub: `Poll → ${res.cpu.toFixed(1)} ms (${res.effectiveCpuLoad.toFixed(0)}%)` },
         { key: 'gpu',    label: '2. GPU Render',  sub: `${res.gpu.toFixed(1)} ms (${res.effectiveGpuLoad.toFixed(0)}%)` },
         { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFramesAfterGpu > 0 ? `FIFO (${res.fifoFramesAfterGpu} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
-        { key: 'tv',     label: '4. LG C1 Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
+        { key: 'tv',     label: '4. TV Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
       ];
 
       const LANE_H = 56;
@@ -1397,7 +1397,7 @@
           lanesG.appendChild(svgEl('rect', {
             x: tx1, y: barY + 1, width: Math.max(4, tx2 - tx1), height: barH - 2, rx: 4,
             fill: 'var(--success)', 'fill-opacity': 0.88,
-            ...tipAttrs('LG C1 Scanout', res.scanDur, res.scanStart, res.scanStart + res.scanDur, 'var(--success)', tvDesc)
+            ...tipAttrs('TV Scanout', res.scanDur, res.scanStart, res.scanStart + res.scanDur, 'var(--success)', tvDesc)
           }));
           const midX = xForMs(res.mid);
           lanesG.appendChild(svgEl('circle', {
