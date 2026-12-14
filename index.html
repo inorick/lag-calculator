@@ -304,6 +304,7 @@
     .workload-unit {
       font-size: 12px;
       color: var(--muted);
+      min-width: 22px;
     }
 
     .mono {
@@ -586,44 +587,52 @@
         <div class="field field-divider">
           <div class="field-label">
             <span>Simulated Game Workload</span>
-            <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">11.0 ms total</span>
+            <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">3.5 + 8.2 ms</span>
           </div>
           <div class="seg-grid cols-5" role="group" aria-label="Steam Deck Workload Presets">
-            <button class="load-preset-btn" data-load-preset="veryLight" data-active="false" title="Very light Steam Deck game (2D/indie): 2.0 ms CPU + 3.3 ms GPU (~240 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="veryLight" data-active="false" title="Very light Steam Deck game (2D/indie): 240 FPS • 48% CPU • 96% GPU">
               <span>V. Light</span><span class="load-preset-sub mono">240 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="light" data-active="true" title="Light Steam Deck game: 3.5 ms CPU + 7.5 ms GPU (~120 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="light" data-active="true" title="Light Steam Deck game: 120 FPS • 42% CPU • 98% GPU">
               <span>Light</span><span class="load-preset-sub mono">120 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="medium" data-active="false" title="Medium Steam Deck game: 6.0 ms CPU + 15.5 ms GPU (~60 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="medium" data-active="false" title="Medium Steam Deck game: 60 FPS • 38% CPU • 98% GPU">
               <span>Med</span><span class="load-preset-sub mono">60 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="heavy" data-active="false" title="Heavy Steam Deck game: 8.0 ms CPU + 21.5 ms GPU (~45 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="heavy" data-active="false" title="Heavy Steam Deck game: 45 FPS • 36% CPU • 99% GPU">
               <span>Heavy</span><span class="load-preset-sub mono">45 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="veryHeavy" data-active="false" title="Very heavy Steam Deck game: 10.5 ms CPU + 32.5 ms GPU (~30 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="veryHeavy" data-active="false" title="Very heavy Steam Deck game: 30 FPS • 32% CPU • 99% GPU">
               <span>V. Heavy</span><span class="load-preset-sub mono">30 FPS</span>
             </button>
           </div>
           <div class="workload-rows">
             <div class="workload-row">
-              <label for="cpu-input" class="workload-tag"><span class="dot" style="background: var(--cpu)"></span>CPU</label>
-              <input id="cpu-slider" type="range" min="1" max="25" step="0.1" value="3.5" style="accent-color: var(--cpu)" aria-label="CPU frame time slider" />
+              <label for="fps-input" class="workload-tag"><span class="dot" style="background: var(--primary)"></span>FPS</label>
+              <input id="fps-slider" type="range" min="15" max="240" step="1" value="120" style="accent-color: var(--primary)" aria-label="Uncapped game FPS slider" />
               <span class="num-input-wrap">
-                <input id="cpu-input" class="num-input mono" type="number" min="0.5" max="50" step="0.1" value="3.5" aria-label="CPU frame time in ms" />
-                <span class="workload-unit">ms</span>
+                <input id="fps-input" class="num-input mono" type="number" min="10" max="240" step="1" value="120" aria-label="Uncapped game FPS" />
+                <span class="workload-unit">fps</span>
+              </span>
+            </div>
+            <div class="workload-row">
+              <label for="cpu-input" class="workload-tag"><span class="dot" style="background: var(--cpu)"></span>CPU</label>
+              <input id="cpu-slider" type="range" min="5" max="100" step="1" value="42" style="accent-color: var(--cpu)" aria-label="CPU load percentage slider" />
+              <span class="num-input-wrap">
+                <input id="cpu-input" class="num-input mono" type="number" min="1" max="100" step="1" value="42" aria-label="CPU load percentage" />
+                <span class="workload-unit">%</span>
               </span>
             </div>
             <div class="workload-row">
               <label for="gpu-input" class="workload-tag"><span class="dot" style="background: var(--gpu)"></span>GPU</label>
-              <input id="gpu-slider" type="range" min="1" max="35" step="0.1" value="7.5" style="accent-color: var(--gpu)" aria-label="GPU frame time slider" />
+              <input id="gpu-slider" type="range" min="5" max="100" step="1" value="98" style="accent-color: var(--gpu)" aria-label="GPU load percentage slider" />
               <span class="num-input-wrap">
-                <input id="gpu-input" class="num-input mono" type="number" min="0.5" max="60" step="0.1" value="7.5" aria-label="GPU frame time in ms" />
-                <span class="workload-unit">ms</span>
+                <input id="gpu-input" class="num-input mono" type="number" min="1" max="100" step="1" value="98" aria-label="GPU load percentage" />
+                <span class="workload-unit">%</span>
               </span>
             </div>
           </div>
-          <div id="load-readout" class="field-subnote mono">Uncapped max ~120 FPS • GPU-limited</div>
+          <div id="load-readout" class="field-subnote mono">CPU 3.5 ms • GPU 8.2 ms • GPU-saturated</div>
         </div>
       </div>
 
@@ -776,8 +785,9 @@
     const state = {
       inGameCap: 0,
       inGameVsync: false,
-      cpuMs: 3.5,
-      gpuMs: 7.5,
+      gameFps: 120,
+      cpuLoad: 42,
+      gpuLoad: 98,
       sysLimit: 0,
       allowTearing: false,
       vrr: false,
@@ -793,10 +803,10 @@
     const TV_PROC_MS = 1.2;
 
     function simulate(cfg, pressMs, vblankPhase = 0) {
-      const cpu = cfg.cpuMs;
-      const gpu = cfg.gpuMs;
+      const hwPeriod = 1000 / cfg.gameFps;
+      const cpu = hwPeriod * (cfg.cpuLoad / 100);
+      const gpu = hwPeriod * (cfg.gpuLoad / 100);
       const vblank = 1000 / cfg.hz;
-      const hwPeriod = Math.max(cpu, gpu) + 0.8;
       const inGamePeriod = cfg.inGameCap > 0 ? (1000 / cfg.inGameCap) : 0;
 
       // Gamescope limiter period (steamcompmgr.cpp:7354 & 7369-7375)
@@ -844,9 +854,10 @@
       const vsyncFloor = cfg.inGameVsync ? vblank : 0;
       const effPeriod = Math.max(hwPeriod, inGamePeriod, gsPeriod, vsyncFloor);
       const achievedFps = 1000 / effPeriod;
-      const hwBound = (effPeriod <= hwPeriod + 1e-3);
-      const gpuBound = hwBound && (gpu > cpu);
-      const cpuBound = hwBound && (cpu >= gpu);
+      const effectiveCpuLoad = Math.min(100, (cpu / effPeriod) * 100);
+      const effectiveGpuLoad = Math.min(100, (gpu / effPeriod) * 100);
+      const gpuBound = (effectiveGpuLoad >= 95) && (gpu > cpu);
+      const cpuBound = (effectiveCpuLoad >= 95) && (cpu >= gpu);
       const vrrAtCeiling = cfg.vrr && (effPeriod <= vblank + 0.05);
 
       let fifoFrames = 0;
@@ -854,15 +865,18 @@
       let fifoInterval = 0;
       let fifoCause = null;
 
-      if (forceFifo && gsPeriod > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
+      const capHoldsGamescope = (inGamePeriod > 0) && (inGamePeriod >= gsPeriod - 1e-3);
+      const capHoldsVblank = (inGamePeriod > 0) && (inGamePeriod >= vblank - 1e-3);
+
+      if (forceFifo && hwPeriod <= gsPeriod + 1e-3 && !capHoldsGamescope) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = gsPeriod;
         fifoCause = 'gamescope';
-      } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && vblank > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
+      } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && hwPeriod <= vblank + 1e-3 && !capHoldsVblank) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = vblank;
         fifoCause = 'vsync_ceiling';
-      } else if (cfg.vrr && cfg.inGameVsync && vblank > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
+      } else if (cfg.vrr && cfg.inGameVsync && hwPeriod <= vblank + 1e-3 && !capHoldsVblank) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = vblank;
         fifoCause = 'vrr_ceiling';
@@ -953,19 +967,19 @@
       if (vrrAtCeiling) {
         notes.push({ level: 'info', title: 'Hitting the VRR max-Hz ceiling', text: `At ${achievedFps.toFixed(0)} FPS on ${cfg.hz} Hz VRR, frames hit the top of the VRR window. Capping 3–4 FPS below max Hz (e.g., ${cfg.hz - 4} FPS in-game) keeps you inside VRR with zero ceiling lag.` });
       }
-      if (forceFifo && cfg.inGameCap > 0 && inGamePeriod >= gsPeriod - 1e-3 && hwPeriod < gsPeriod - 1e-3) {
+      if (forceFifo && capHoldsGamescope && hwPeriod <= gsPeriod + 1e-3) {
         notes.push({ level: 'success', title: 'In-Game Cap prevents Gamescope FIFO flood', text: 'Because your In-Game Cap sleeps before polling input at or below the SteamOS limit, the swapchain never piles up behind older frames.' });
       }
       if (gpuBound && fifoFrames === 0) {
         notes.push({
           level: 'info',
-          title: 'GPU-saturated (~99% load)',
+          title: `GPU-saturated (${effectiveGpuLoad.toFixed(0)}% load)`,
           text: cfg.maxFrameLatency === 1
-            ? `GPU render (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, while DXVK maxFrameLatency = 1 keeps the GPU render queue at 0 ms.`
-            : `GPU render (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, queueing +${gpuQueueDelay.toFixed(1)} ms ahead of the GPU. Capping slightly below ~${(1000 / hwPeriod).toFixed(0)} FPS or setting maxFrameLatency = 1 eliminates this queue.`
+            ? `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, while DXVK maxFrameLatency = 1 keeps the GPU render queue at 0 ms.`
+            : `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and saturated, queueing +${gpuQueueDelay.toFixed(1)} ms ahead of the GPU. Capping slightly below ${Math.round(cfg.gameFps)} FPS or setting maxFrameLatency = 1 eliminates this queue.`
         });
       } else if (cpuBound && fifoFrames === 0) {
-        notes.push({ level: 'info', title: 'CPU-limited workload', text: `CPU simulation (${cpu.toFixed(1)} ms) is slower than or equal to GPU (${gpu.toFixed(1)} ms), so the GPU finishes early and stays idle between frames—no GPU render queue builds up.` });
+        notes.push({ level: 'info', title: `CPU-limited (${effectiveCpuLoad.toFixed(0)}% load)`, text: `CPU (${cpu.toFixed(1)} ms) is slower than or equal to GPU (${gpu.toFixed(1)} ms), so the GPU finishes early and stays idle between frames—no GPU render queue builds up.` });
       }
       if (fifoFramesAfterGpu > 0) {
         if (fifoCause === 'gamescope') {
@@ -979,7 +993,7 @@
           notes.push({
             level: 'warning',
             title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
-            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game${switchHint}.`
+            text: `Your game reaches ${Math.round(cfg.gameFps)} FPS against your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game${switchHint}.`
           });
         } else if (fifoCause === 'vrr_ceiling') {
           notes.push({
@@ -1010,6 +1024,7 @@
         tearFrac, centerScanOffset,
         pollWait: poll - pressMs,
         cpu, gpu, gpuQueueDelay, vblankWait, fifoWait,
+        effectiveCpuLoad, effectiveGpuLoad,
         fifoFrames, fifoFramesAfterGpu, fifoInterval, fifoCause,
         flipType, tears, vrrAtCeiling, effPeriod, achievedFps, latency, notes
       };
@@ -1099,17 +1114,17 @@
     }
 
     const WORKLOAD_PRESETS = {
-      veryLight: { cpuMs: 2.0,  gpuMs: 3.3 },
-      light:     { cpuMs: 3.5,  gpuMs: 7.5 },
-      medium:    { cpuMs: 6.0,  gpuMs: 15.5 },
-      heavy:     { cpuMs: 8.0,  gpuMs: 21.5 },
-      veryHeavy: { cpuMs: 10.5, gpuMs: 32.5 }
+      veryLight: { gameFps: 240, cpuLoad: 48, gpuLoad: 96 },
+      light:     { gameFps: 120, cpuLoad: 42, gpuLoad: 98 },
+      medium:    { gameFps: 60,  cpuLoad: 38, gpuLoad: 98 },
+      heavy:     { gameFps: 45,  cpuLoad: 36, gpuLoad: 99 },
+      veryHeavy: { gameFps: 30,  cpuLoad: 32, gpuLoad: 99 }
     };
 
     function syncWorkloadPresetButtons() {
       document.querySelectorAll('.load-preset-btn').forEach(btn => {
         const p = WORKLOAD_PRESETS[btn.dataset.loadPreset];
-        const match = p && Math.abs(state.cpuMs - p.cpuMs) < 0.05 && Math.abs(state.gpuMs - p.gpuMs) < 0.05;
+        const match = p && state.gameFps === p.gameFps && state.cpuLoad === p.cpuLoad && state.gpuLoad === p.gpuLoad;
         btn.dataset.active = match ? 'true' : 'false';
       });
     }
@@ -1120,10 +1135,12 @@
         const v = btn.dataset.val;
         btn.dataset.active = (String(state[g]) === v) ? 'true' : 'false';
       });
-      document.getElementById('cpu-slider').value = String(Math.min(25, Math.max(1, state.cpuMs)));
-      document.getElementById('cpu-input').value = state.cpuMs.toFixed(1);
-      document.getElementById('gpu-slider').value = String(Math.min(35, Math.max(1, state.gpuMs)));
-      document.getElementById('gpu-input').value = state.gpuMs.toFixed(1);
+      document.getElementById('fps-slider').value = String(Math.min(240, Math.max(15, state.gameFps)));
+      document.getElementById('fps-input').value = String(Math.round(state.gameFps));
+      document.getElementById('cpu-slider').value = String(Math.min(100, Math.max(5, state.cpuLoad)));
+      document.getElementById('cpu-input').value = String(Math.round(state.cpuLoad));
+      document.getElementById('gpu-slider').value = String(Math.min(100, Math.max(5, state.gpuLoad)));
+      document.getElementById('gpu-input').value = String(Math.round(state.gpuLoad));
       syncWorkloadPresetButtons();
     }
 
@@ -1134,12 +1151,18 @@
       const peak = res.scanStart + res.scanDur;
       currentMaxMs = Math.max(180, Math.ceil((peak + 14) / 20) * 20);
 
-      const totalRenderMs = state.cpuMs + state.gpuMs;
-      const maxHwFps = Math.round(1000 / (Math.max(state.cpuMs, state.gpuMs) + 0.8));
-      const limiterTag = state.gpuMs > state.cpuMs ? 'GPU-limited' : (state.cpuMs > state.gpuMs ? 'CPU-limited' : 'Balanced');
-      document.getElementById('load-tier').textContent = `${totalRenderMs.toFixed(1)} ms total`;
-      document.getElementById('load-readout').textContent =
-        `Uncapped max ~${maxHwFps} FPS • ${limiterTag}`;
+      document.getElementById('load-tier').textContent = `${res.cpu.toFixed(1)} + ${res.gpu.toFixed(1)} ms`;
+      const isCappedBelowHw = res.achievedFps < state.gameFps - 0.5;
+      if (isCappedBelowHw) {
+        document.getElementById('load-readout').textContent =
+          `At ${res.achievedFps.toFixed(0)} FPS: CPU ${res.effectiveCpuLoad.toFixed(0)}% (${res.cpu.toFixed(1)} ms) • GPU ${res.effectiveGpuLoad.toFixed(0)}% (${res.gpu.toFixed(1)} ms)`;
+      } else {
+        const statusTag = (res.effectiveGpuLoad >= 95 && res.gpu > res.cpu)
+          ? 'GPU-saturated'
+          : (res.effectiveCpuLoad >= 95 && res.cpu >= res.gpu ? 'CPU-limited' : 'Headroom');
+        document.getElementById('load-readout').textContent =
+          `CPU ${res.cpu.toFixed(1)} ms • GPU ${res.gpu.toFixed(1)} ms • ${statusTag}`;
+      }
       syncWorkloadPresetButtons();
 
       document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
@@ -1158,8 +1181,8 @@
       overlayG.innerHTML = '';
 
       const lanes = [
-        { key: 'engine', label: '1. Input & CPU', sub: `Poll → ${state.cpuMs.toFixed(1)} ms CPU` },
-        { key: 'gpu',    label: '2. GPU Render',  sub: `${state.gpuMs.toFixed(1)} ms render` },
+        { key: 'engine', label: '1. Input & CPU', sub: `Poll → ${res.cpu.toFixed(1)} ms (${res.effectiveCpuLoad.toFixed(0)}%)` },
+        { key: 'gpu',    label: '2. GPU Render',  sub: `${res.gpu.toFixed(1)} ms (${res.effectiveGpuLoad.toFixed(0)}%)` },
         { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFramesAfterGpu > 0 ? `FIFO (${res.fifoFramesAfterGpu} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
         { key: 'tv',     label: '4. LG C1 Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
       ];
@@ -1463,43 +1486,45 @@
       });
     });
 
-    // CPU & GPU workload sliders + numeric inputs
-    function bindWorkloadControl(sliderId, inputId, key, sliderMax, inputMax) {
+    // FPS, CPU%, and GPU% workload sliders + numeric inputs
+    function bindWorkloadControl(sliderId, inputId, key, sliderMin, sliderMax, inputMin, inputMax) {
       const sl = document.getElementById(sliderId);
       const inp = document.getElementById(inputId);
       sl.addEventListener('input', () => {
-        const v = parseFloat(sl.value);
+        const v = Math.round(parseFloat(sl.value));
         if (!Number.isFinite(v)) return;
         state[key] = v;
-        inp.value = v.toFixed(1);
+        inp.value = String(v);
         render();
       });
       inp.addEventListener('input', () => {
         const v = parseFloat(inp.value);
-        if (!Number.isFinite(v) || v < 0.5) return;
-        const clamped = Math.min(inputMax, v);
+        if (!Number.isFinite(v) || v < inputMin) return;
+        const clamped = Math.round(Math.min(inputMax, v));
         state[key] = clamped;
-        sl.value = String(Math.min(sliderMax, Math.max(1, clamped)));
+        sl.value = String(Math.min(sliderMax, Math.max(sliderMin, clamped)));
         render();
       });
       inp.addEventListener('change', () => {
         const v = parseFloat(inp.value);
-        const clamped = Number.isFinite(v) ? Math.min(inputMax, Math.max(0.5, v)) : state[key];
-        state[key] = Math.round(clamped * 10) / 10;
-        inp.value = state[key].toFixed(1);
-        sl.value = String(Math.min(sliderMax, Math.max(1, state[key])));
+        const clamped = Number.isFinite(v) ? Math.round(Math.min(inputMax, Math.max(inputMin, v))) : state[key];
+        state[key] = clamped;
+        inp.value = String(state[key]);
+        sl.value = String(Math.min(sliderMax, Math.max(sliderMin, state[key])));
         render();
       });
     }
-    bindWorkloadControl('cpu-slider', 'cpu-input', 'cpuMs', 25, 50);
-    bindWorkloadControl('gpu-slider', 'gpu-input', 'gpuMs', 35, 60);
+    bindWorkloadControl('fps-slider', 'fps-input', 'gameFps', 15, 240, 10, 240);
+    bindWorkloadControl('cpu-slider', 'cpu-input', 'cpuLoad', 5, 100, 1, 100);
+    bindWorkloadControl('gpu-slider', 'gpu-input', 'gpuLoad', 5, 100, 1, 100);
 
     document.querySelectorAll('.load-preset-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const p = WORKLOAD_PRESETS[btn.dataset.loadPreset];
         if (!p) return;
-        state.cpuMs = p.cpuMs;
-        state.gpuMs = p.gpuMs;
+        state.gameFps = p.gameFps;
+        state.cpuLoad = p.cpuLoad;
+        state.gpuLoad = p.gpuLoad;
         syncButtonsFromState();
         render();
       });
