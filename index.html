@@ -317,11 +317,17 @@
       top: 8px;
       z-index: 40;
       display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+    }
+
+    .metrics-top {
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 10px 14px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
     }
 
     .metric-delay {
@@ -358,12 +364,69 @@
       flex-shrink: 0;
     }
 
+    .header-stack {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      width: 100%;
+      height: 20px;
+    }
+
+    .stack-seg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 3px;
+      height: 100%;
+      border-radius: 4px;
+      padding: 0 4px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      user-select: none;
+      transition: filter 100ms ease;
+    }
+
+    .stack-seg-poll {
+      background: repeating-linear-gradient(
+        -45deg,
+        transparent 0 3px,
+        rgba(148, 163, 184, 0.28) 3px 5px
+      );
+      border: 1px dashed var(--muted);
+      color: var(--text);
+    }
+
+    .stack-seg-fifo {
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(239, 68, 68, 0.22) 0 4px,
+        rgba(239, 68, 68, 0.55) 4px 7px
+      );
+      border: 1px solid var(--error);
+      color: var(--text);
+    }
+
+    .stack-seg-gpuq {
+      background: rgba(245, 158, 11, 0.45);
+      border: 1px solid var(--warning);
+      color: var(--text);
+    }
+
+    .stack-seg-solid {
+      color: #ffffff;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+    }
+
     @media (min-width: 640px) {
       .metric-prefix,
       .metric-sub,
       .metric-worst { font-size: 14px; }
       .metric-val { font-size: 19px; }
       .metric-fps { font-size: 16px; }
+      .header-stack { height: 22px; }
     }
 
     .legend-bar {
@@ -553,13 +616,16 @@
 
     <!-- Live Metrics (Sticky) -->
     <section class="card metrics-bar">
-      <div class="metric-delay">
-        <span class="metric-prefix">Delay</span>
-        <span id="metric-avg" class="metric-val mono">30 ms</span>
-        <span class="metric-sub">avg.</span>
-        <span id="metric-worst" class="metric-worst mono">(+8 ms worst)</span>
+      <div class="metrics-top">
+        <div class="metric-delay">
+          <span class="metric-prefix">Delay</span>
+          <span id="metric-avg" class="metric-val mono">30 ms</span>
+          <span class="metric-sub">avg.</span>
+          <span id="metric-worst" class="metric-worst mono">(+8 ms worst)</span>
+        </div>
+        <div id="metric-fps" class="metric-fps mono">120 FPS</div>
       </div>
-      <div id="metric-fps" class="metric-fps mono">120 FPS</div>
+      <div id="header-breakdown" class="header-stack" aria-label="Delay composition bar"></div>
     </section>
 
     <!-- Toggleable Settings Panels -->
@@ -1151,6 +1217,53 @@
         : `${res.achievedFps.toFixed(1)} FPS`;
       document.getElementById('metric-fps').textContent = fpsText;
 
+      const headerSegs = [
+        ...(res.pollWait > 0.3 ? [{
+          short: 'Poll', title: 'Wait for Input Poll (Worst Case)', ms: res.pollWait, a: 0, b: res.poll,
+          cls: 'stack-seg-poll', bg: '', color: 'var(--muted)',
+          desc: 'Press arrived right after the previous poll and waits a full frame period.'
+        }] : []),
+        {
+          short: 'CPU', title: 'CPU Simulation', ms: res.cpu, a: res.poll, b: res.cpuEnd,
+          cls: 'stack-seg-solid', bg: 'var(--cpu)', color: 'var(--cpu)',
+          desc: 'Game polls input, updates logic/physics, and submits GPU draw commands.'
+        },
+        ...(res.gpuQueueDelay > 0.3 ? [{
+          short: 'GPU Q', title: 'GPU Render Queue', ms: res.gpuQueueDelay, a: res.cpuEnd, b: res.gpuStart,
+          cls: 'stack-seg-gpuq', bg: '', color: 'var(--warning)',
+          desc: 'Commands wait behind the previous frame while GPU is saturated.'
+        }] : []),
+        {
+          short: 'GPU', title: 'GPU Render', ms: res.gpu, a: res.gpuStart, b: res.gpuEnd,
+          cls: 'stack-seg-solid', bg: 'var(--gpu)', color: 'var(--gpu)',
+          desc: 'GPU rasterizes and shades the frame into a swapchain buffer.'
+        },
+        ...(res.fifoWait > 0.3 ? [{
+          short: 'FIFO', title: res.fifoCause === 'gamescope' ? 'Gamescope FIFO Backlog' : 'VSync FIFO Backlog',
+          ms: res.fifoWait, a: res.gpuEnd, b: res.flip,
+          cls: 'stack-seg-fifo', bg: '', color: 'var(--error)',
+          desc: `Frame waits behind ${res.fifoFramesAfterGpu} older frame${res.fifoFramesAfterGpu > 1 ? 's' : ''} in the FIFO swapchain.`
+        }] : []),
+        ...(res.vblankWait > 0.3 ? [{
+          short: 'VBlank', title: 'Wait for VBlank', ms: res.vblankWait, a: res.gpuEnd, b: res.flip,
+          cls: 'stack-seg-solid', bg: 'var(--warning)', color: 'var(--warning)',
+          desc: 'Finished frame waits for the next TV refresh boundary to flip tear-free.'
+        }] : []),
+        {
+          short: 'TV', title: res.tears ? 'TV + Scan to Mid' : 'TV Proc + ½ Scanout',
+          ms: TV_PROC_MS + res.centerScanOffset, a: res.flip, b: res.mid,
+          cls: 'stack-seg-solid', bg: 'var(--success)', color: 'var(--success)',
+          desc: `${TV_PROC_MS.toFixed(1)} ms LG C1 processing + ${res.centerScanOffset.toFixed(1)} ms scanout to screen center.`
+        }
+      ];
+      const totalSegMs = headerSegs.reduce((acc, s) => acc + s.ms, 0) || 1;
+      document.getElementById('header-breakdown').innerHTML = headerSegs.map(s => {
+        const pct = (s.ms / totalSegMs) * 100;
+        const text = pct >= 14 ? `${s.short} ${s.ms.toFixed(1)}` : (pct >= 7 ? s.short : '');
+        const bgStyle = s.bg ? `background:${s.bg};` : '';
+        return `<div class="tip-block stack-seg mono ${s.cls}" style="flex:${s.ms} 1 0%;${bgStyle}" data-tip-title="${s.title}" data-tip-dur="${s.ms.toFixed(1)} ms (${Math.round(pct)}%)" data-tip-range="t = ${s.a.toFixed(1)} → ${s.b.toFixed(1)} ms" data-tip-color="${s.color}" data-tip-desc="${s.desc}">${text}</div>`;
+      }).join('');
+
       const gridG = document.getElementById('svg-grid');
       const lanesG = document.getElementById('svg-lanes');
       const overlayG = document.getElementById('svg-overlay');
@@ -1493,8 +1606,9 @@
       });
     });
 
-    // SVG block hover / tap tooltips
+    // SVG & header stacked bar hover / tap tooltips
     const svg = document.getElementById('timeline-svg');
+    const headerStack = document.getElementById('header-breakdown');
     const tooltipEl = document.getElementById('block-tooltip');
 
     function hideTooltip() {
@@ -1535,27 +1649,29 @@
       tooltipEl.style.top = `${top}px`;
     }
 
-    svg.addEventListener('pointerdown', (e) => {
-      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-      if (hitBlock) {
-        showTooltip(hitBlock, e.clientX, e.clientY);
-      } else {
-        hideTooltip();
-      }
+    [svg, headerStack].forEach(container => {
+      container.addEventListener('pointerdown', (e) => {
+        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+        if (hitBlock) {
+          showTooltip(hitBlock, e.clientX, e.clientY);
+        } else {
+          hideTooltip();
+        }
+      });
+      container.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') return;
+        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+        if (hitBlock) {
+          showTooltip(hitBlock, e.clientX, e.clientY);
+        } else {
+          hideTooltip();
+        }
+      });
+      container.addEventListener('pointerleave', hideTooltip);
+      container.addEventListener('pointercancel', hideTooltip);
     });
-    svg.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') return;
-      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-      if (hitBlock) {
-        showTooltip(hitBlock, e.clientX, e.clientY);
-      } else {
-        hideTooltip();
-      }
-    });
-    svg.addEventListener('pointerleave', hideTooltip);
-    svg.addEventListener('pointercancel', hideTooltip);
     document.addEventListener('pointerdown', (e) => {
-      if (!svg.contains(e.target)) hideTooltip();
+      if (!svg.contains(e.target) && !headerStack.contains(e.target)) hideTooltip();
     });
     window.addEventListener('scroll', hideTooltip, { passive: true });
 
