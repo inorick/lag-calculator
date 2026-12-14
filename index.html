@@ -313,46 +313,67 @@
     }
 
     .metrics-bar {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 10px 14px;
+      padding: 10px 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
     }
 
     .metrics-group {
-      display: flex;
-      flex-wrap: wrap;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: center;
-      gap: 18px;
+      gap: 8px 14px;
     }
 
     .metric-divider {
       width: 1px;
-      height: 32px;
+      height: 30px;
       background: var(--border);
       display: none;
     }
 
     @media (min-width: 640px) {
+      .metrics-group {
+        width: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+      }
       .metric-divider { display: block; }
     }
 
     .metric-label {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
+      line-height: 1.2;
     }
 
     .metric-big {
-      font-size: 20px;
+      font-size: 18px;
       font-weight: 700;
       color: var(--text);
+      line-height: 1.25;
     }
 
     .metric-med {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 600;
       color: var(--text);
+      line-height: 1.25;
+    }
+
+    @media (min-width: 640px) {
+      .metric-big { font-size: 20px; }
+      .metric-med { font-size: 16px; }
+      .metric-label { font-size: 12px; }
     }
 
     .metric-row {
@@ -558,6 +579,32 @@
       </div>
     </header>
 
+    <!-- Live Metrics (Sticky) -->
+    <section class="card metrics-bar">
+      <div class="metrics-group">
+        <div>
+          <div class="metric-label">Worst-Case → Screen</div>
+          <div id="metric-current" class="metric-big mono">38.3 ms</div>
+        </div>
+        <div class="metric-divider"></div>
+        <div>
+          <div class="metric-label">Average Latency</div>
+          <div class="metric-row">
+            <span id="metric-avg" class="metric-big mono">30 ms</span>
+          </div>
+        </div>
+        <div class="metric-divider"></div>
+        <div>
+          <div class="metric-label">Achieved FPS</div>
+          <div id="metric-fps" class="metric-med mono">120.0 FPS</div>
+        </div>
+        <div>
+          <div class="metric-label">Gamescope Flip Mode</div>
+          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
+        </div>
+      </div>
+    </section>
+
     <!-- Toggleable Settings Panels -->
     <section class="panels-grid">
 
@@ -700,36 +747,10 @@
 
         <div class="field field-divider">
           <div class="field-label">Timeline Assumption</div>
-          <div class="field-subnote">Graph traces the <strong>worst-case</strong> button press at <span class="mono">t = 0 ms</span> (just misses an input poll + worst refresh/tear alignment). Average latency across all timings is shown below.</div>
+          <div class="field-subnote">Graph traces the <strong>worst-case</strong> button press at <span class="mono">t = 0 ms</span> (just misses an input poll + worst refresh/tear alignment). Average latency across all timings is shown in the top bar.</div>
         </div>
       </div>
 
-    </section>
-
-    <!-- Live Metrics -->
-    <section class="card metrics-bar">
-      <div class="metrics-group">
-        <div>
-          <div class="metric-label">Worst-Case → Screen</div>
-          <div id="metric-current" class="metric-big mono">39.5 ms</div>
-        </div>
-        <div class="metric-divider"></div>
-        <div>
-          <div class="metric-label">Average Latency</div>
-          <div class="metric-row">
-            <span id="metric-avg" class="metric-big mono">31 ms</span>
-          </div>
-        </div>
-        <div class="metric-divider"></div>
-        <div>
-          <div class="metric-label">Achieved FPS</div>
-          <div id="metric-fps" class="metric-med mono">120.5 FPS</div>
-        </div>
-        <div>
-          <div class="metric-label">Gamescope Flip Mode</div>
-          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
-        </div>
-      </div>
     </section>
 
     <!-- Main Single-Config Multi-Lane Pipeline Graph -->
