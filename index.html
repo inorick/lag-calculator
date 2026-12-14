@@ -107,48 +107,6 @@
       color: var(--muted);
     }
 
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .preset-label {
-      font-size: 12px;
-      color: var(--muted);
-      margin-right: 2px;
-    }
-
-    .btn {
-      font: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      cursor: pointer;
-      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-    }
-
-    .btn:hover {
-      background: var(--hover);
-      color: var(--text);
-    }
-
-    .btn-primary-outline {
-      border-color: var(--primary);
-      color: var(--primary);
-      background: transparent;
-      padding: 7px 12px;
-    }
-
-    .btn-primary-outline:hover {
-      background: var(--hover);
-    }
-
     .panels-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -591,18 +549,11 @@
 <body>
   <div class="container">
 
-    <!-- Header & Presets -->
+    <!-- Header -->
     <header class="header">
       <div>
         <h1>Steam Deck → LG C1 Frame Pipeline Simulator</h1>
         <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and LG C1 settings to trace how input moves from poll to screen.</p>
-      </div>
-      <div class="header-actions">
-        <span class="preset-label">Presets:</span>
-        <button class="btn" data-preset="tearing120">120 FPS Tearing</button>
-        <button class="btn" data-preset="fixed40">40 FPS @ 120 Hz</button>
-        <button class="btn" data-preset="vrr60">VRR 60 FPS</button>
-        <button class="btn" data-preset="gs30">SteamOS 30 FIFO</button>
       </div>
     </header>
 
@@ -616,9 +567,9 @@
         <div class="field">
           <div class="field-label">In-Game FPS Cap</div>
           <div class="seg-grid cols-5" role="group" aria-label="In-Game FPS Cap">
-            <button class="seg-btn" data-group="inGameCap" data-val="0" data-active="false">Off</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="0" data-active="true">Off</button>
             <button class="seg-btn" data-group="inGameCap" data-val="30" data-active="false">30</button>
-            <button class="seg-btn" data-group="inGameCap" data-val="40" data-active="true">40</button>
+            <button class="seg-btn" data-group="inGameCap" data-val="40" data-active="false">40</button>
             <button class="seg-btn" data-group="inGameCap" data-val="60" data-active="false">60</button>
             <button class="seg-btn" data-group="inGameCap" data-val="120" data-active="false">120</button>
           </div>
@@ -627,24 +578,24 @@
         <div class="field">
           <div class="field-label">In-Game VSync</div>
           <div class="seg-grid cols-2" role="group" aria-label="In-Game VSync">
-            <button class="seg-btn" data-group="inGameVsync" data-val="false" data-active="false">OFF</button>
-            <button class="seg-btn" data-group="inGameVsync" data-val="true" data-active="true">ON</button>
+            <button class="seg-btn" data-group="inGameVsync" data-val="false" data-active="true">OFF</button>
+            <button class="seg-btn" data-group="inGameVsync" data-val="true" data-active="false">ON</button>
           </div>
         </div>
 
         <div class="field field-divider">
           <div class="field-label">
             <span>Simulated Game Workload</span>
-            <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">13.0 ms total</span>
+            <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">11.0 ms total</span>
           </div>
           <div class="seg-grid cols-5" role="group" aria-label="Steam Deck Workload Presets">
             <button class="load-preset-btn" data-load-preset="veryLight" data-active="false" title="Very light Steam Deck game (2D/indie): 2.0 ms CPU + 3.3 ms GPU (~240 FPS uncapped)">
               <span>V. Light</span><span class="load-preset-sub mono">240 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="light" data-active="false" title="Light Steam Deck game: 3.5 ms CPU + 7.5 ms GPU (~120 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="light" data-active="true" title="Light Steam Deck game: 3.5 ms CPU + 7.5 ms GPU (~120 FPS uncapped)">
               <span>Light</span><span class="load-preset-sub mono">120 FPS</span>
             </button>
-            <button class="load-preset-btn" data-load-preset="medium" data-active="true" title="Medium Steam Deck game: 6.0 ms CPU + 15.5 ms GPU (~60 FPS uncapped)">
+            <button class="load-preset-btn" data-load-preset="medium" data-active="false" title="Medium Steam Deck game: 6.0 ms CPU + 15.5 ms GPU (~60 FPS uncapped)">
               <span>Med</span><span class="load-preset-sub mono">60 FPS</span>
             </button>
             <button class="load-preset-btn" data-load-preset="heavy" data-active="false" title="Heavy Steam Deck game: 8.0 ms CPU + 21.5 ms GPU (~45 FPS uncapped)">
@@ -657,22 +608,22 @@
           <div class="workload-rows">
             <div class="workload-row">
               <label for="cpu-input" class="workload-tag"><span class="dot" style="background: var(--cpu)"></span>CPU</label>
-              <input id="cpu-slider" type="range" min="1" max="25" step="0.1" value="6.0" style="accent-color: var(--cpu)" aria-label="CPU frame time slider" />
+              <input id="cpu-slider" type="range" min="1" max="25" step="0.1" value="3.5" style="accent-color: var(--cpu)" aria-label="CPU frame time slider" />
               <span class="num-input-wrap">
-                <input id="cpu-input" class="num-input mono" type="number" min="0.5" max="50" step="0.1" value="6.0" aria-label="CPU frame time in ms" />
+                <input id="cpu-input" class="num-input mono" type="number" min="0.5" max="50" step="0.1" value="3.5" aria-label="CPU frame time in ms" />
                 <span class="workload-unit">ms</span>
               </span>
             </div>
             <div class="workload-row">
               <label for="gpu-input" class="workload-tag"><span class="dot" style="background: var(--gpu)"></span>GPU</label>
-              <input id="gpu-slider" type="range" min="1" max="35" step="0.1" value="15.5" style="accent-color: var(--gpu)" aria-label="GPU frame time slider" />
+              <input id="gpu-slider" type="range" min="1" max="35" step="0.1" value="7.5" style="accent-color: var(--gpu)" aria-label="GPU frame time slider" />
               <span class="num-input-wrap">
-                <input id="gpu-input" class="num-input mono" type="number" min="0.5" max="60" step="0.1" value="15.5" aria-label="GPU frame time in ms" />
+                <input id="gpu-input" class="num-input mono" type="number" min="0.5" max="60" step="0.1" value="7.5" aria-label="GPU frame time in ms" />
                 <span class="workload-unit">ms</span>
               </span>
             </div>
           </div>
-          <div id="load-readout" class="field-subnote mono">Uncapped max ~108 FPS • GPU-limited</div>
+          <div id="load-readout" class="field-subnote mono">Uncapped max ~120 FPS • GPU-limited</div>
         </div>
       </div>
 
@@ -746,35 +697,29 @@
 
     </section>
 
-    <!-- Live Metrics & Baseline Pinning -->
+    <!-- Live Metrics -->
     <section class="card metrics-bar">
       <div class="metrics-group">
         <div>
           <div class="metric-label">Worst-Case → Screen</div>
-          <div id="metric-current" class="metric-big mono">40.4 ms</div>
+          <div id="metric-current" class="metric-big mono">39.5 ms</div>
         </div>
         <div class="metric-divider"></div>
         <div>
           <div class="metric-label">Average Latency</div>
           <div class="metric-row">
-            <span id="metric-avg" class="metric-big mono">35 ms</span>
-            <span id="metric-delta" class="mono hidden" style="font-size: 12px"></span>
+            <span id="metric-avg" class="metric-big mono">31 ms</span>
           </div>
         </div>
         <div class="metric-divider"></div>
         <div>
           <div class="metric-label">Achieved FPS</div>
-          <div id="metric-fps" class="metric-med mono">40.0 FPS</div>
+          <div id="metric-fps" class="metric-med mono">120.5 FPS</div>
         </div>
         <div>
           <div class="metric-label">Gamescope Flip Mode</div>
           <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
         </div>
-      </div>
-
-      <div class="header-actions">
-        <button id="pin-btn" class="btn btn-primary-outline">Pin as Baseline (A)</button>
-        <button id="clear-pin-btn" class="btn hidden">Clear Pin</button>
       </div>
     </section>
 
@@ -829,17 +774,16 @@
 
   <script>
     const state = {
-      inGameCap: 40,
-      inGameVsync: true,
-      cpuMs: 6.0,
-      gpuMs: 15.5,
+      inGameCap: 0,
+      inGameVsync: false,
+      cpuMs: 3.5,
+      gpuMs: 7.5,
       sysLimit: 0,
       allowTearing: false,
       vrr: false,
       overlayOrComp: false,
       hz: 120,
-      maxFrameLatency: 3,
-      pinned: null
+      maxFrameLatency: 3
     };
 
     const LEFT_X = 164;
@@ -1120,14 +1064,6 @@
       return sum / samples;
     }
 
-    function configSummary(cfg) {
-      const ig = cfg.inGameCap ? `Cap ${cfg.inGameCap}` : 'Uncapped';
-      const vs = cfg.inGameVsync ? 'VSync ON' : 'VSync OFF';
-      const sy = cfg.sysLimit ? `SysLim ${cfg.sysLimit}` : 'SysLim OFF';
-      const ex = cfg.vrr ? 'VRR' : (cfg.allowTearing ? 'Tear ON' : 'Tear OFF');
-      return `${cfg.hz}Hz • ${ig} • ${vs} • ${sy} • ${ex}`;
-    }
-
     function svgEl(tag, attrs = {}, textContent = null) {
       const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
@@ -1152,10 +1088,6 @@
 
     function xForMs(ms) {
       return LEFT_X + (Math.max(0, Math.min(currentMaxMs, ms)) / currentMaxMs) * PLOT_W;
-    }
-
-    function msForX(x) {
-      return ((x - LEFT_X) / PLOT_W) * currentMaxMs;
     }
 
     const WORKLOAD_PRESETS = {
@@ -1190,10 +1122,8 @@
     function render() {
       const res = simulateWorstCase(state);
       const avg = computeAverage(state);
-      const pinRes = state.pinned ? simulateWorstCase(state.pinned.cfg) : null;
-      const pinAvg = state.pinned ? state.pinned.avg : null;
 
-      const peak = Math.max(res.scanStart + res.scanDur, pinRes ? (pinRes.scanStart + pinRes.scanDur) : 0);
+      const peak = res.scanStart + res.scanDur;
       currentMaxMs = Math.max(180, Math.ceil((peak + 14) / 20) * 20);
 
       const totalRenderMs = state.cpuMs + state.gpuMs;
@@ -1212,27 +1142,6 @@
       flipEl.textContent = `FlipType::${res.flipType}`;
       flipEl.style.borderColor = (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--border)';
 
-      const deltaEl = document.getElementById('metric-delta');
-      const clearPinBtn = document.getElementById('clear-pin-btn');
-      if (state.pinned) {
-        clearPinBtn.classList.remove('hidden');
-        const diff = avg - pinAvg;
-        deltaEl.classList.remove('hidden');
-        if (Math.abs(diff) < 0.6) {
-          deltaEl.textContent = 'same as A';
-          deltaEl.style.color = 'var(--muted)';
-        } else if (diff < 0) {
-          deltaEl.textContent = `${diff.toFixed(0)} ms vs A`;
-          deltaEl.style.color = 'var(--success)';
-        } else {
-          deltaEl.textContent = `+${diff.toFixed(0)} ms vs A`;
-          deltaEl.style.color = 'var(--error)';
-        }
-      } else {
-        clearPinBtn.classList.add('hidden');
-        deltaEl.classList.add('hidden');
-      }
-
       const gridG = document.getElementById('svg-grid');
       const lanesG = document.getElementById('svg-lanes');
       const overlayG = document.getElementById('svg-overlay');
@@ -1248,8 +1157,7 @@
       ];
 
       const LANE_H = 56;
-      const pinExtra = pinRes ? 72 : 0;
-      const totalH = TOP_Y + lanes.length * LANE_H + 42 + pinExtra;
+      const totalH = TOP_Y + lanes.length * LANE_H + 42;
       const svg = document.getElementById('timeline-svg');
       svg.setAttribute('viewBox', `0 0 920 ${totalH}`);
 
@@ -1489,55 +1397,6 @@
         'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
       }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
 
-      if (pinRes) {
-        const py0 = bracketY + 30;
-        lanesG.appendChild(svgEl('line', {
-          x1: 6, y1: py0, x2: RIGHT_X + 10, y2: py0,
-          stroke: 'var(--border)', 'stroke-width': 1, 'stroke-dasharray': '4 3'
-        }));
-        lanesG.appendChild(svgEl('text', {
-          x: 8, y: py0 + 22, fill: 'var(--muted)', 'font-size': '12', 'font-weight': '600'
-        }, 'Pinned Baseline (A)'));
-        lanesG.appendChild(svgEl('text', {
-          x: 8, y: py0 + 38, fill: 'var(--muted)', 'font-size': '12',
-          'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-        }, `${pinRes.latency.toFixed(1)} ms (avg ${pinAvg.toFixed(0)})`));
-
-        const pbarY = py0 + 12;
-        const pbarH = 22;
-        lanesG.appendChild(svgEl('rect', {
-          x: LEFT_X, y: pbarY, width: PLOT_W, height: pbarH, rx: 5,
-          fill: 'var(--surface-alt)', 'fill-opacity': 0.5,
-          stroke: 'var(--divider)', 'stroke-width': 1
-        }));
-
-        const segs = [
-          { label: 'Baseline (A) • Wait for Poll', a: 0, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)', color: 'var(--muted)' },
-          { label: 'Baseline (A) • CPU Sim', a: pinRes.poll, b: pinRes.cpuEnd, fill: 'var(--cpu)', color: 'var(--cpu)' },
-          { label: 'Baseline (A) • GPU Queue', a: pinRes.cpuEnd, b: pinRes.gpuStart, fill: 'var(--warning)', color: 'var(--warning)' },
-          { label: 'Baseline (A) • GPU Render', a: pinRes.gpuStart, b: pinRes.gpuEnd, fill: 'var(--gpu)', color: 'var(--gpu)' },
-          { label: pinRes.fifoWait > 0 ? 'Baseline (A) • FIFO Queue' : 'Baseline (A) • VBlank Wait', a: pinRes.gpuEnd, b: pinRes.flip, fill: pinRes.fifoWait > 0 ? 'url(#fifo-stripes)' : 'var(--warning)', color: pinRes.fifoWait > 0 ? 'var(--error)' : 'var(--warning)' },
-          { label: 'Baseline (A) • LG C1 Scanout', a: pinRes.scanStart, b: pinRes.scanStart + pinRes.scanDur, fill: 'var(--success)', color: 'var(--success)' }
-        ];
-        segs.forEach(s => {
-          if (s.b - s.a > 0.3) {
-            lanesG.appendChild(svgEl('rect', {
-              x: xForMs(s.a), y: pbarY + 2, width: Math.max(2, xForMs(s.b) - xForMs(s.a)), height: pbarH - 4, rx: 2,
-              fill: s.fill, 'fill-opacity': 0.65,
-              stroke: s.stroke || 'none', 'stroke-width': s.stroke ? 1 : 0,
-              ...tipAttrs(s.label, s.b - s.a, s.a, s.b, s.color, configSummary(state.pinned.cfg))
-            }));
-          }
-        });
-        lanesG.appendChild(svgEl('circle', {
-          cx: xForMs(pinRes.mid), cy: pbarY + pbarH / 2, r: 3.5,
-          fill: 'var(--surface)', stroke: 'var(--text)', 'stroke-width': 1.2, 'pointer-events': 'none'
-        }));
-        lanesG.appendChild(svgEl('text', {
-          x: LEFT_X + 6, y: py0 + 51, fill: 'var(--muted)', 'font-size': '12'
-        }, `A: ${configSummary(state.pinned.cfg)}`));
-      }
-
       const px = xForMs(0);
       overlayG.appendChild(svgEl('line', {
         x1: px, y1: TOP_Y - 8, x2: px, y2: totalH - 6,
@@ -1594,43 +1453,6 @@
         syncButtonsFromState();
         render();
       });
-    });
-
-    // Presets
-    const PRESETS = {
-      tearing120: { inGameCap: 120, inGameVsync: false, cpuMs: 3.5, gpuMs: 7.5,  sysLimit: 0, allowTearing: true, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 1 },
-      fixed40:    { inGameCap: 40,  inGameVsync: true,  cpuMs: 8.0, gpuMs: 21.5, sysLimit: 0, allowTearing: false, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 3 },
-      vrr60:      { inGameCap: 60,  inGameVsync: false, cpuMs: 6.0, gpuMs: 15.5, sysLimit: 0, allowTearing: false, vrr: true, overlayOrComp: false, hz: 120, maxFrameLatency: 3 },
-      gs30:       { inGameCap: 0,   inGameVsync: false, cpuMs: 6.0, gpuMs: 15.5, sysLimit: 30, allowTearing: false, vrr: false, overlayOrComp: false, hz: 120, maxFrameLatency: 3 }
-    };
-    document.querySelectorAll('[data-preset]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        Object.assign(state, PRESETS[btn.dataset.preset]);
-        syncButtonsFromState();
-        render();
-      });
-    });
-
-    // Pin Baseline A
-    document.getElementById('pin-btn').addEventListener('click', () => {
-      const snap = {
-        inGameCap: state.inGameCap,
-        inGameVsync: state.inGameVsync,
-        cpuMs: state.cpuMs,
-        gpuMs: state.gpuMs,
-        sysLimit: state.sysLimit,
-        allowTearing: state.allowTearing,
-        vrr: state.vrr,
-        overlayOrComp: state.overlayOrComp,
-        hz: state.hz,
-        maxFrameLatency: state.maxFrameLatency
-      };
-      state.pinned = { cfg: snap, avg: computeAverage(snap) };
-      render();
-    });
-    document.getElementById('clear-pin-btn').addEventListener('click', () => {
-      state.pinned = null;
-      render();
     });
 
     // CPU & GPU workload sliders + numeric inputs
