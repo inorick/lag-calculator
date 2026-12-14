@@ -714,7 +714,6 @@
     <section class="card">
       <div class="legend-bar">
         <div class="legend-items">
-          <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press (0 ms)</span>
           <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--muted)"></span>Wait for Poll</span>
           <span class="legend-item"><span class="swatch" style="background: var(--cpu)"></span>CPU</span>
           <span class="legend-item"><span class="swatch" style="background: var(--gpu)"></span>GPU</span>
@@ -1187,15 +1186,13 @@
           x1: x, y1: TOP_Y - 10, x2: x, y2: TOP_Y - 2,
           stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-opacity': 0.7
         }));
-        if (t > 0) {
-          gridG.appendChild(svgEl('text', {
-            x, y: TOP_Y - 14,
-            'text-anchor': 'middle',
-            fill: 'var(--muted)',
-            'font-size': '12',
-            'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-          }, `${t}ms`));
-        }
+        gridG.appendChild(svgEl('text', {
+          x, y: TOP_Y - 14,
+          'text-anchor': 'middle',
+          fill: 'var(--muted)',
+          'font-size': '12',
+          'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
+        }, `${t}ms`));
       }
 
       lanes.forEach((lane, idx) => {
@@ -1406,19 +1403,6 @@
         'font-weight': '600',
         'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
       }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
-
-      const px = xForMs(0);
-      overlayG.appendChild(svgEl('line', {
-        x1: px, y1: TOP_Y - 8, x2: px, y2: totalH - 6,
-        stroke: 'var(--error)', 'stroke-width': 2, 'stroke-dasharray': '5 3'
-      }));
-      overlayG.appendChild(svgEl('rect', {
-        x: px - 38, y: 2, width: 76, height: 18, rx: 4, fill: 'var(--error)'
-      }));
-      overlayG.appendChild(svgEl('text', {
-        x: px, y: 15,
-        'text-anchor': 'middle', fill: 'var(--primary-fg)', 'font-size': '12', 'font-weight': '600'
-      }, 'PRESS 0ms'));
 
       const parts = [
         { label: 'Poll Wait', ms: res.pollWait, color: 'var(--muted)' },
