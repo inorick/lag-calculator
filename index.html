@@ -703,9 +703,10 @@
         }
       }
 
-      const fixedVsyncFloor = (!cfg.vrr && cfg.inGameVsync) ? vblank : 0;
-      const vrrCeilingFloor = (cfg.vrr) ? vblank : 0;
-      const effPeriod = Math.max(hwPeriod, inGamePeriod, gsPeriod, fixedVsyncFloor, vrrCeilingFloor);
+      // VSync (FIFO) caps the game to display Hz (fixed-Hz or VRR ceiling).
+      // With VSync OFF (MAILBOX/IMMEDIATE), Gamescope allows uncapped rendering even under VRR (cv_adaptive_sync_uncapped = true in steamcompmgr.cpp:306).
+      const vsyncFloor = cfg.inGameVsync ? vblank : 0;
+      const effPeriod = Math.max(hwPeriod, inGamePeriod, gsPeriod, vsyncFloor);
       const achievedFps = 1000 / effPeriod;
       const gpuBound = (effPeriod <= hwPeriod + 0.05);
 
