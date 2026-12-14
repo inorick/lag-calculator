@@ -720,7 +720,7 @@
 
       <!-- Panel 3: LG C1 & DXVK -->
       <div class="card panel">
-        <div class="panel-title">3. LG C1 &amp; DXVK / Input</div>
+        <div class="panel-title">3. LG C1 &amp; DXVK</div>
 
         <div class="field">
           <div class="field-label">LG C1 Output Refresh</div>
@@ -738,12 +738,9 @@
           </div>
         </div>
 
-        <div class="field">
-          <div class="field-label">
-            <span>Button Press Time</span>
-            <span id="press-readout" class="mono" style="color: var(--error)">t = 14.0 ms</span>
-          </div>
-          <input id="press-slider" type="range" min="0" max="45" step="0.5" value="14" />
+        <div class="field field-divider">
+          <div class="field-label">Timeline Assumption</div>
+          <div class="field-subnote">Graph traces the <strong>worst-case</strong> button press at <span class="mono">t = 0 ms</span> (just misses an input poll + worst refresh/tear alignment). Average latency across all timings is shown below.</div>
         </div>
       </div>
 
@@ -753,7 +750,7 @@
     <section class="card metrics-bar">
       <div class="metrics-group">
         <div>
-          <div class="metric-label">This Press → Screen</div>
+          <div class="metric-label">Worst-Case → Screen</div>
           <div id="metric-current" class="metric-big mono">40.4 ms</div>
         </div>
         <div class="metric-divider"></div>
@@ -785,7 +782,7 @@
     <section class="card">
       <div class="legend-bar">
         <div class="legend-items">
-          <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press</span>
+          <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press (0 ms)</span>
           <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--muted)"></span>Wait for Poll</span>
           <span class="legend-item"><span class="swatch" style="background: var(--cpu)"></span>CPU</span>
           <span class="legend-item"><span class="swatch" style="background: var(--gpu)"></span>GPU</span>
@@ -793,7 +790,7 @@
           <span class="legend-item"><span class="swatch" style="background: var(--error)"></span>FIFO Queue</span>
           <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>LG C1 Scanout</span>
         </div>
-        <span>Hover/tap any block for timing • Drag graph to move press</span>
+        <span>Hover/tap any block for timing • Worst-case input timing</span>
       </div>
 
       <div class="svg-scroll">
@@ -842,8 +839,6 @@
       overlayOrComp: false,
       hz: 120,
       maxFrameLatency: 3,
-      pressMs: 14.0,
-      dragging: false,
       pinned: null
     };
 
@@ -853,7 +848,7 @@
     const TOP_Y = 34;
     const TV_PROC_MS = 1.2;
 
-    function simulate(cfg, pressMs) {
+    function simulate(cfg, pressMs, vblankPhase = 0) {
       const cpu = cfg.cpuMs;
       const gpu = cfg.gpuMs;
       const vblank = 1000 / cfg.hz;
@@ -934,6 +929,8 @@
       const gpuStart = cpuEnd + gpuQueueDelay;
       const gpuEnd = gpuStart + gpu;
 
+      const nextVblank = (t) => Math.ceil((t - vblankPhase - 1e-6) / vblank) * vblank + vblankPhase;
+
       let flip = gpuEnd;
       let vblankWait = 0;
       let fifoWait = 0;
@@ -951,7 +948,7 @@
           if (fifoFramesAfterGpu > 0) fifoWait = flip - gpuEnd;
           else vblankWait = flip - gpuEnd;
         } else if (effPeriod <= vblank + 0.15) {
-          flip = Math.ceil(gpuEnd / vblank) * vblank;
+          flip = nextVblank(gpuEnd);
           vblankWait = flip - gpuEnd;
         } else {
           flip = gpuEnd;
@@ -965,7 +962,7 @@
           if (fifoFramesAfterGpu > 0) fifoWait = flip - gpuEnd;
           else vblankWait = flip - gpuEnd;
         } else {
-          flip = Math.ceil(gpuEnd / vblank) * vblank;
+          flip = nextVblank(gpuEnd);
           vblankWait = flip - gpuEnd;
         }
       }
@@ -974,7 +971,7 @@
       // Active panel scanout always runs at the current output mode's max refresh rate (1000 / cfg.hz), including under VRR.
       const scanDur = vblank;
       // Under Async tearing, flip occurs mid-scanout at beam height tearFrac; screen center (50%) updates when the beam next crosses 0.5.
-      const tearFrac = tears ? ((((flip % vblank) + vblank) % vblank) / vblank) : 0;
+      const tearFrac = tears ? ((((flip - vblankPhase) % vblank) + vblank) % vblank) / vblank : 0;
       const centerScanOffset = tears
         ? (tearFrac <= 0.5 ? (0.5 - tearFrac) : (1.5 - tearFrac)) * vblank
         : scanDur * 0.5;
@@ -1056,6 +1053,7 @@
 
       return {
         cfg: { ...cfg },
+        pressMs, vblankPhase,
         poll, cpuEnd, gpuStart, gpuEnd, flip, scanStart, scanDur, mid,
         tearFrac, centerScanOffset,
         pollWait: poll - pressMs,
@@ -1065,14 +1063,59 @@
       };
     }
 
-    function computeAverage(cfg) {
-      const probe = simulate(cfg, 0);
+    function simulateWorstCase(cfg) {
+      const probe = simulate(cfg, 0.001, 0);
       const vblank = 1000 / cfg.hz;
+      const freeRunning = !cfg.sysLimit && !cfg.inGameVsync;
+
+      let best = null;
+      for (let k = 0; k < 24; k++) {
+        const pressMs = k * probe.effPeriod + 0.001;
+        let phase = 0;
+        if (freeRunning) {
+          const base = simulate(cfg, pressMs, 0);
+          if (base.tears) {
+            // Worst async tear: beam just passed 50% screen height, forcing ~full scanout to hit center
+            phase = (((base.flip - 0.505 * vblank) % vblank) + vblank) % vblank;
+          } else if (base.flipType === 'Normal' || (base.flipType === 'VRR' && base.effPeriod <= vblank + 0.15)) {
+            // Worst vblank phase: GPU finishes right after a vblank boundary, waiting almost a full vblank
+            phase = (((base.gpuEnd - 0.02) % vblank) + vblank) % vblank;
+          }
+        }
+        const res = simulate(cfg, pressMs, phase);
+        if (!best || res.latency > best.latency) best = res;
+      }
+
+      const offset = best.pressMs;
+      const shift = (t) => Math.max(0, t - offset);
+      let vblankPhaseRel = (((best.vblankPhase - offset) % vblank) + vblank) % vblank;
+      if (vblank - vblankPhaseRel < 0.01) vblankPhaseRel = 0;
+
+      return {
+        ...best,
+        pressMs: 0,
+        poll: shift(best.poll),
+        cpuEnd: shift(best.cpuEnd),
+        gpuStart: shift(best.gpuStart),
+        gpuEnd: shift(best.gpuEnd),
+        flip: shift(best.flip),
+        scanStart: shift(best.scanStart),
+        mid: shift(best.mid),
+        vblankPhaseRel
+      };
+    }
+
+    function computeAverage(cfg) {
+      const probe = simulate(cfg, 0.001, 0);
+      const vblank = 1000 / cfg.hz;
+      const freeRunning = !cfg.sysLimit && !cfg.inGameVsync;
       const span = Math.max(probe.effPeriod, vblank, probe.fifoInterval || 0) * 6;
       const samples = 180;
       let sum = 0;
       for (let i = 0; i < samples; i++) {
-        sum += simulate(cfg, ((i + 0.5) / samples) * span).latency;
+        const pressMs = ((i + 0.5) / samples) * span;
+        const phase = freeRunning ? (((i * 0.61803398875) % 1) * vblank) : 0;
+        sum += simulate(cfg, pressMs, phase).latency;
       }
       return sum / samples;
     }
@@ -1142,13 +1185,12 @@
       document.getElementById('gpu-slider').value = String(Math.min(35, Math.max(1, state.gpuMs)));
       document.getElementById('gpu-input').value = state.gpuMs.toFixed(1);
       syncWorkloadPresetButtons();
-      document.getElementById('press-slider').value = String(state.pressMs);
     }
 
     function render() {
-      const res = simulate(state, state.pressMs);
+      const res = simulateWorstCase(state);
       const avg = computeAverage(state);
-      const pinRes = state.pinned ? simulate(state.pinned.cfg, state.pressMs) : null;
+      const pinRes = state.pinned ? simulateWorstCase(state.pinned.cfg) : null;
       const pinAvg = state.pinned ? state.pinned.avg : null;
 
       const peak = Math.max(res.scanStart + res.scanDur, pinRes ? (pinRes.scanStart + pinRes.scanDur) : 0);
@@ -1162,7 +1204,6 @@
         `Uncapped max ~${maxHwFps} FPS • ${limiterTag}`;
       syncWorkloadPresetButtons();
 
-      document.getElementById('press-readout').textContent = `t = ${state.pressMs.toFixed(1)} ms`;
       document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
       document.getElementById('metric-avg').textContent = `${avg.toFixed(0)} ms`;
       document.getElementById('metric-fps').textContent = `${res.achievedFps.toFixed(1)} FPS`;
@@ -1213,7 +1254,7 @@
       svg.setAttribute('viewBox', `0 0 920 ${totalH}`);
 
       const vblank = 1000 / state.hz;
-      for (let t = 0; t <= currentMaxMs + 0.1; t += vblank) {
+      for (let t = res.vblankPhaseRel; t <= currentMaxMs + 0.1; t += vblank) {
         const x = xForMs(t);
         gridG.appendChild(svgEl('line', {
           x1: x, y1: TOP_Y - 6, x2: x, y2: TOP_Y + lanes.length * LANE_H + 8,
@@ -1228,13 +1269,15 @@
           x1: x, y1: TOP_Y - 10, x2: x, y2: TOP_Y - 2,
           stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-opacity': 0.7
         }));
-        gridG.appendChild(svgEl('text', {
-          x, y: TOP_Y - 14,
-          'text-anchor': 'middle',
-          fill: 'var(--muted)',
-          'font-size': '12',
-          'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-        }, `${t}ms`));
+        if (t > 0) {
+          gridG.appendChild(svgEl('text', {
+            x, y: TOP_Y - 14,
+            'text-anchor': 'middle',
+            fill: 'var(--muted)',
+            'font-size': '12',
+            'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
+          }, `${t}ms`));
+        }
       }
 
       lanes.forEach((lane, idx) => {
@@ -1273,12 +1316,12 @@
           }
 
           if (res.pollWait > 0.3) {
-            const x1 = xForMs(state.pressMs);
+            const x1 = xForMs(0);
             const x2 = xForMs(res.poll);
             lanesG.appendChild(svgEl('rect', {
               x: x1, y: barY + 2, width: Math.max(1, x2 - x1), height: barH - 4, rx: 3,
               fill: 'url(#poll-hatch)', stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 2', 'stroke-opacity': 0.7,
-              ...tipAttrs('Wait for Input Poll', res.pollWait, state.pressMs, res.poll, 'var(--muted)', 'Button event sits in OS queue until the game loop begins the next frame.')
+              ...tipAttrs('Wait for Input Poll (Worst Case)', res.pollWait, 0, res.poll, 'var(--muted)', 'Press arrived right after the previous frame polled input, so it waits a full frame period for the next poll.')
             }));
             if (x2 - x1 > 58) {
               lanesG.appendChild(svgEl('text', {
@@ -1430,21 +1473,21 @@
       });
 
       const bracketY = TOP_Y + lanes.length * LANE_H + 14;
-      const bx1 = xForMs(state.pressMs);
+      const bx1 = xForMs(0);
       const bx2 = xForMs(res.mid);
       const totalColor = res.fifoFramesAfterGpu > 0 ? 'var(--error)' : (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--primary)';
       lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY, x2: bx2, y2: bracketY, stroke: totalColor, 'stroke-width': 2 }));
       lanesG.appendChild(svgEl('line', { x1: bx1, y1: bracketY - 5, x2: bx1, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
       lanesG.appendChild(svgEl('line', { x1: bx2, y1: bracketY - 5, x2: bx2, y2: bracketY + 5, stroke: totalColor, 'stroke-width': 2 }));
       lanesG.appendChild(svgEl('text', {
-        x: Math.min(RIGHT_X - 85, Math.max(LEFT_X + 85, (bx1 + bx2) / 2)),
+        x: Math.min(RIGHT_X - 100, Math.max(LEFT_X + 100, (bx1 + bx2) / 2)),
         y: bracketY + 17,
         'text-anchor': 'middle',
         fill: 'var(--text)',
         'font-size': '12',
         'font-weight': '600',
         'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-      }, `Total Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
+      }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
 
       if (pinRes) {
         const py0 = bracketY + 30;
@@ -1469,7 +1512,7 @@
         }));
 
         const segs = [
-          { label: 'Baseline (A) • Wait for Poll', a: state.pressMs, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)', color: 'var(--muted)' },
+          { label: 'Baseline (A) • Wait for Poll', a: 0, b: pinRes.poll, fill: 'url(#poll-hatch)', stroke: 'var(--muted)', color: 'var(--muted)' },
           { label: 'Baseline (A) • CPU Sim', a: pinRes.poll, b: pinRes.cpuEnd, fill: 'var(--cpu)', color: 'var(--cpu)' },
           { label: 'Baseline (A) • GPU Queue', a: pinRes.cpuEnd, b: pinRes.gpuStart, fill: 'var(--warning)', color: 'var(--warning)' },
           { label: 'Baseline (A) • GPU Render', a: pinRes.gpuStart, b: pinRes.gpuEnd, fill: 'var(--gpu)', color: 'var(--gpu)' },
@@ -1495,18 +1538,18 @@
         }, `A: ${configSummary(state.pinned.cfg)}`));
       }
 
-      const px = xForMs(state.pressMs);
+      const px = xForMs(0);
       overlayG.appendChild(svgEl('line', {
         x1: px, y1: TOP_Y - 8, x2: px, y2: totalH - 6,
         stroke: 'var(--error)', 'stroke-width': 2, 'stroke-dasharray': '5 3'
       }));
       overlayG.appendChild(svgEl('rect', {
-        x: Math.max(LEFT_X - 8, px - 38), y: 2, width: 76, height: 18, rx: 4, fill: 'var(--error)'
+        x: px - 38, y: 2, width: 76, height: 18, rx: 4, fill: 'var(--error)'
       }));
       overlayG.appendChild(svgEl('text', {
-        x: Math.max(LEFT_X + 30, px), y: 15,
+        x: px, y: 15,
         'text-anchor': 'middle', fill: 'var(--primary-fg)', 'font-size': '12', 'font-weight': '600'
-      }, 'PRESS'));
+      }, 'PRESS 0ms'));
 
       const parts = [
         { label: 'Poll Wait', ms: res.pollWait, color: 'var(--muted)' },
@@ -1632,13 +1675,7 @@
       });
     });
 
-    // Slider & SVG click/drag
-    const slider = document.getElementById('press-slider');
-    slider.addEventListener('input', () => {
-      state.pressMs = parseFloat(slider.value);
-      render();
-    });
-
+    // SVG block hover / tap tooltips
     const svg = document.getElementById('timeline-svg');
     const tooltipEl = document.getElementById('block-tooltip');
 
@@ -1680,35 +1717,15 @@
       tooltipEl.style.top = `${top}px`;
     }
 
-    function updatePressFromClientX(clientX) {
-      const rect = svg.getBoundingClientRect();
-      const svgX = ((clientX - rect.left) / rect.width) * 920;
-      const ms = Math.max(0, Math.min(45, Math.round(msForX(svgX) * 2) / 2));
-      state.pressMs = ms;
-      slider.value = String(ms);
-      render();
-    }
     svg.addEventListener('pointerdown', (e) => {
       const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-      if (e.pointerType === 'touch' && hitBlock) {
+      if (hitBlock) {
         showTooltip(hitBlock, e.clientX, e.clientY);
-        return;
-      }
-      hideTooltip();
-      const rect = svg.getBoundingClientRect();
-      const svgX = ((e.clientX - rect.left) / rect.width) * 920;
-      if (svgX >= LEFT_X - 10) {
-        state.dragging = true;
-        svg.setPointerCapture(e.pointerId);
-        updatePressFromClientX(e.clientX);
+      } else {
+        hideTooltip();
       }
     });
     svg.addEventListener('pointermove', (e) => {
-      if (state.dragging) {
-        hideTooltip();
-        updatePressFromClientX(e.clientX);
-        return;
-      }
       if (e.pointerType === 'touch') return;
       const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
       if (hitBlock) {
@@ -1718,8 +1735,7 @@
       }
     });
     svg.addEventListener('pointerleave', hideTooltip);
-    svg.addEventListener('pointerup', () => { state.dragging = false; });
-    svg.addEventListener('pointercancel', () => { state.dragging = false; hideTooltip(); });
+    svg.addEventListener('pointercancel', hideTooltip);
     document.addEventListener('pointerdown', (e) => {
       if (!svg.contains(e.target)) hideTooltip();
     });
