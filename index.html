@@ -174,6 +174,7 @@
     }
 
     .cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .cols-3 { grid-template-columns: repeat(3, 1fr); gap: 5px; }
     .cols-4 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
     .cols-5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }
 
@@ -762,9 +763,10 @@
 
         <div class="field">
           <div class="field-label"><span>DXVK <code class="mono">maxFrameLatency</code></span></div>
-          <div class="seg-grid cols-2" role="group" aria-label="DXVK maxFrameLatency">
-            <button class="seg-btn" data-group="maxFrameLatency" data-val="3" data-active="true">Default (2–3)</button>
+          <div class="seg-grid cols-3" role="group" aria-label="DXVK maxFrameLatency">
             <button class="seg-btn" data-group="maxFrameLatency" data-val="1" data-active="false">1 (Low Lag)</button>
+            <button class="seg-btn" data-group="maxFrameLatency" data-val="2" data-active="true">2 (Typical)</button>
+            <button class="seg-btn" data-group="maxFrameLatency" data-val="3" data-active="false">3 (DXGI Spec)</button>
           </div>
         </div>
 
@@ -836,7 +838,7 @@
       vrr: false,
       overlayOrComp: false,
       hz: 120,
-      maxFrameLatency: 3
+      maxFrameLatency: 2
     };
 
     const LEFT_X = 164;
@@ -912,22 +914,23 @@
       const capHoldsVblank = (inGamePeriod > 0) && (inGamePeriod >= vblank - 1e-3);
 
       if (forceFifo && hwPeriod <= gsPeriod + 1e-3 && !capHoldsGamescope) {
-        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoFrames = cfg.maxFrameLatency;
         fifoInterval = gsPeriod;
         fifoCause = 'gamescope';
       } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && hwPeriod <= vblank + 1e-3 && !capHoldsVblank) {
-        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoFrames = cfg.maxFrameLatency;
         fifoInterval = vblank;
         fifoCause = 'vsync_ceiling';
       } else if (cfg.vrr && cfg.inGameVsync && hwPeriod <= vblank + 1e-3 && !capHoldsVblank) {
-        fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
+        fifoFrames = cfg.maxFrameLatency;
         fifoInterval = vblank;
         fifoCause = 'vrr_ceiling';
       }
 
       const poll = Math.ceil(pressMs / effPeriod) * effPeriod;
       const cpuEnd = poll + cpu;
-      const gpuQueueDelay = (gpuBound && cfg.maxFrameLatency > 1 && fifoFrames === 0) ? Math.max(0, gpu - cpu) : 0;
+      // DXVK d3d11_swapchain.cpp:715 waits on (frameId - maxFrameLatency), allowing L frames in flight on a saturated GPU
+      const gpuQueueDelay = (gpuBound && fifoFrames === 0) ? Math.max(0, cfg.maxFrameLatency * gpu - cpu) : 0;
       const gpuStart = cpuEnd + gpuQueueDelay;
       const gpuEnd = gpuStart + gpu;
 
@@ -1018,25 +1021,27 @@
           level: 'info',
           title: `GPU-saturated (${effectiveGpuLoad.toFixed(0)}% load)`,
           text: cfg.maxFrameLatency === 1
-            ? `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, while DXVK maxFrameLatency = 1 keeps the GPU render queue at 0 ms.`
-            : `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and saturated, queueing +${gpuQueueDelay.toFixed(1)} ms ahead of the GPU. Capping slightly below ${Math.round(cfg.gameFps)} FPS or setting maxFrameLatency = 1 eliminates this queue.`
+            ? `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and saturated. With maxFrameLatency = 1, 1 frame stays in flight (+${gpuQueueDelay.toFixed(1)} ms queue). Capping slightly below ${Math.round(cfg.gameFps)} FPS eliminates the remaining queue.`
+            : `GPU (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and saturated, allowing ${cfg.maxFrameLatency} frames in flight (+${gpuQueueDelay.toFixed(1)} ms queue). Setting maxFrameLatency = 1 shrinks this, or capping slightly below ${Math.round(cfg.gameFps)} FPS eliminates it.`
         });
       } else if (cpuBound && fifoFrames === 0) {
         notes.push({ level: 'info', title: `CPU-limited (${effectiveCpuLoad.toFixed(0)}% load)`, text: `CPU (${cpu.toFixed(1)} ms) is slower than or equal to GPU (${gpu.toFixed(1)} ms), so the GPU finishes early and stays idle between frames—no GPU render queue builds up.` });
       }
       if (fifoFramesAfterGpu > 0) {
+        const mflHint = cfg.maxFrameLatency > 1 ? ' or set DXVK maxFrameLatency = 1 to shrink this queue' : '';
         if (fifoCause === 'gamescope') {
           notes.push({
             level: 'warning',
             title: `Gamescope FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
-            text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
+            text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off)${mflHint}.`
           });
         } else if (fifoCause === 'vsync_ceiling') {
           const switchHint = cfg.hz < 120 ? ', or switch the TV to 120 Hz' : '';
+          const vsyncMfl = cfg.maxFrameLatency > 1 ? 'Set DXVK maxFrameLatency = 1, ' : '';
           notes.push({
             level: 'warning',
             title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
-            text: `Your game reaches ${Math.round(cfg.gameFps)} FPS against your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game${switchHint}.`
+            text: `Your game reaches ${Math.round(cfg.gameFps)} FPS against your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). ${vsyncMfl}Cap FPS below ${cfg.hz} Hz in-game${switchHint}.`
           });
         } else if (fifoCause === 'vrr_ceiling') {
           notes.push({
@@ -1048,8 +1053,8 @@
       } else if (fifoFrames > 0) {
         notes.push({
           level: 'info',
-          title: 'FIFO queue absorbed during render (maxFrameLatency = 1)',
-          text: `CPU + GPU (${(cpu + gpu).toFixed(1)} ms) exceeds one ${fifoInterval.toFixed(1)} ms refresh slot, so the single queued frame already flipped before GPU finished—leaving only normal vblank alignment (+${vblankWait.toFixed(1)} ms).`
+          title: `FIFO queue absorbed during render (maxFrameLatency = ${cfg.maxFrameLatency})`,
+          text: `CPU + GPU (${(cpu + gpu).toFixed(1)} ms) exceeds ${fifoFrames} × ${fifoInterval.toFixed(1)} ms refresh slot${fifoFrames > 1 ? 's' : ''}, so queued frames already flipped before GPU finished—leaving only normal vblank alignment (+${vblankWait.toFixed(1)} ms).`
         });
       }
       if (notes.length === 0) {
@@ -1231,7 +1236,7 @@
         ...(res.gpuQueueDelay > 0.3 ? [{
           short: 'GPU Q', title: 'GPU Render Queue', ms: res.gpuQueueDelay, a: res.cpuEnd, b: res.gpuStart,
           cls: 'stack-seg-gpuq', bg: '', color: 'var(--warning)',
-          desc: 'Commands wait behind the previous frame while GPU is saturated.'
+          desc: `Commands wait behind ${res.cfg.maxFrameLatency} in-flight frame${res.cfg.maxFrameLatency > 1 ? 's' : ''} while GPU is saturated (maxFrameLatency = ${res.cfg.maxFrameLatency}).`
         }] : []),
         {
           short: 'GPU', title: 'GPU Render', ms: res.gpu, a: res.gpuStart, b: res.gpuEnd,
@@ -1377,7 +1382,7 @@
             lanesG.appendChild(svgEl('rect', {
               x: q1, y: barY + 3, width: Math.max(2, q2 - q1), height: barH - 6, rx: 3,
               fill: 'var(--warning)', 'fill-opacity': 0.5,
-              ...tipAttrs('GPU Render Queue', res.gpuQueueDelay, res.cpuEnd, res.gpuStart, 'var(--warning)', 'Commands wait behind the previous frame while GPU is saturated (~99% load).')
+              ...tipAttrs('GPU Render Queue', res.gpuQueueDelay, res.cpuEnd, res.gpuStart, 'var(--warning)', `Commands wait behind ${res.cfg.maxFrameLatency} in-flight frame${res.cfg.maxFrameLatency > 1 ? 's' : ''} while GPU is saturated (maxFrameLatency = ${res.cfg.maxFrameLatency}).`)
             }));
           }
           const gx1 = xForMs(res.gpuStart);
