@@ -853,15 +853,15 @@
       let fifoInterval = 0;
       let fifoCause = null;
 
-      if (forceFifo && gsPeriod > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+      if (forceFifo && gsPeriod > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = gsPeriod;
         fifoCause = 'gamescope';
-      } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && vblank > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+      } else if (!forceFifo && cfg.inGameVsync && !cfg.vrr && vblank > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = vblank;
         fifoCause = 'vsync_ceiling';
-      } else if (cfg.vrr && cfg.inGameVsync && vblank > Math.max(inGamePeriod, hwPeriod) + 0.2) {
+      } else if (cfg.vrr && cfg.inGameVsync && vblank > Math.max(inGamePeriod, hwPeriod) + 1e-3) {
         fifoFrames = cfg.maxFrameLatency === 1 ? 1 : 2;
         fifoInterval = vblank;
         fifoCause = 'vrr_ceiling';
@@ -1010,7 +1010,7 @@
     function simulateWorstCase(cfg) {
       const probe = simulate(cfg, 0.001, 0);
       const vblank = 1000 / cfg.hz;
-      const freeRunning = !cfg.sysLimit && !cfg.inGameVsync;
+      const freeRunning = probe.fifoFrames === 0;
 
       let best = null;
       for (let k = 0; k < 24; k++) {
@@ -1052,7 +1052,7 @@
     function computeAverage(cfg) {
       const probe = simulate(cfg, 0.001, 0);
       const vblank = 1000 / cfg.hz;
-      const freeRunning = !cfg.sysLimit && !cfg.inGameVsync;
+      const freeRunning = probe.fifoFrames === 0;
       const span = Math.max(probe.effPeriod, vblank, probe.fifoInterval || 0) * 6;
       const samples = 180;
       let sum = 0;
