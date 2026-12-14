@@ -844,9 +844,10 @@
       const vsyncFloor = cfg.inGameVsync ? vblank : 0;
       const effPeriod = Math.max(hwPeriod, inGamePeriod, gsPeriod, vsyncFloor);
       const achievedFps = 1000 / effPeriod;
-      const hwBound = (effPeriod <= hwPeriod + 0.05);
+      const hwBound = (effPeriod <= hwPeriod + 1e-3);
       const gpuBound = hwBound && (gpu > cpu);
       const cpuBound = hwBound && (cpu >= gpu);
+      const vrrAtCeiling = cfg.vrr && (effPeriod <= vblank + 0.05);
 
       let fifoFrames = 0;
       let fifoFramesAfterGpu = 0;
@@ -869,7 +870,7 @@
 
       const poll = Math.ceil(pressMs / effPeriod) * effPeriod;
       const cpuEnd = poll + cpu;
-      const gpuQueueDelay = (gpuBound && cfg.maxFrameLatency > 1 && fifoFrames === 0) ? gpu * 0.65 : 0;
+      const gpuQueueDelay = (gpuBound && cfg.maxFrameLatency > 1 && fifoFrames === 0) ? Math.max(0, gpu - cpu) : 0;
       const gpuStart = cpuEnd + gpuQueueDelay;
       const gpuEnd = gpuStart + gpu;
 
@@ -885,13 +886,13 @@
         tears = true;
       } else if (flipType === 'VRR') {
         if (fifoFrames > 0) {
-          const earliestGpuSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          const earliestGpuSlot = Math.ceil((gpuEnd - 1e-6) / fifoInterval) * fifoInterval;
           const queuedSlot = poll + (fifoFrames + 1) * fifoInterval;
           flip = Math.max(earliestGpuSlot, queuedSlot);
           fifoFramesAfterGpu = Math.max(0, Math.round((flip - earliestGpuSlot) / fifoInterval));
           if (fifoFramesAfterGpu > 0) fifoWait = flip - gpuEnd;
           else vblankWait = flip - gpuEnd;
-        } else if (effPeriod <= vblank + 0.15) {
+        } else if (vrrAtCeiling) {
           flip = nextVblank(gpuEnd);
           vblankWait = flip - gpuEnd;
         } else {
@@ -899,7 +900,7 @@
         }
       } else {
         if (fifoFrames > 0) {
-          const earliestGpuSlot = Math.ceil(gpuEnd / fifoInterval) * fifoInterval;
+          const earliestGpuSlot = Math.ceil((gpuEnd - 1e-6) / fifoInterval) * fifoInterval;
           const queuedSlot = poll + (fifoFrames + 1) * fifoInterval;
           flip = Math.max(earliestGpuSlot, queuedSlot);
           fifoFramesAfterGpu = Math.max(0, Math.round((flip - earliestGpuSlot) / fifoInterval));
@@ -935,7 +936,7 @@
         notes.push({ level: 'warning', title: 'Tearing silently disabled by Overlay / Compositing', text: 'In steamcompmgr.cpp:11480-11483, Gamescope forces FlipType::Normal whenever an overlay (even the FPS counter) is visible or FSR/scaling compositing is active.' });
       }
       if (tearingOverriddenByVrr) {
-        notes.push({ level: 'info', title: 'VRR overrides Allow Tearing', text: 'In steamcompmgr.cpp:11472, FlipType::VRR takes precedence over FlipType::Async while inside the VRR range.' });
+        notes.push({ level: 'info', title: 'VRR overrides Allow Tearing', text: 'In steamcompmgr.cpp:11472, FlipType::VRR takes precedence over FlipType::Async whenever VRR is enabled (even at the max-Hz ceiling).' });
       }
       if (gsDivisorSnap) {
         notes.push({ level: 'warning', title: `Gamescope divisor snap: ${cfg.sysLimit} FPS → ${gsDivisorSnap} FPS`, text: `At fixed ${cfg.hz} Hz, steamcompmgr.cpp:7371 uses integer division (${cfg.hz} / ${cfg.sysLimit} = ${gsDivisor}), snapping the paced rate to ${gsDivisorSnap} FPS.` });
@@ -943,20 +944,26 @@
       if (gsCappedByRefresh) {
         notes.push({ level: 'info', title: `System Limiter (${cfg.sysLimit} FPS) capped by ${cfg.hz} Hz refresh`, text: `In steamcompmgr.cpp:7369, nRefreshHz > nTargetFPS is false, so Gamescope paces at native ${cfg.hz} Hz (divisor 1) while still forcing FIFO.` });
       }
-      if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo) {
+      if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo && Math.abs(achievedFps - 40) < 0.5) {
         notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch LG C1 Output to 120 Hz for smooth 3:3 pacing.' });
       }
       if (cfg.vrr && achievedFps < 40) {
         notes.push({ level: 'warning', title: 'Below LG C1 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
       }
-      if (cfg.vrr && achievedFps >= cfg.hz - 1) {
+      if (vrrAtCeiling) {
         notes.push({ level: 'info', title: 'Hitting the VRR max-Hz ceiling', text: `At ${achievedFps.toFixed(0)} FPS on ${cfg.hz} Hz VRR, frames hit the top of the VRR window. Capping 3–4 FPS below max Hz (e.g., ${cfg.hz - 4} FPS in-game) keeps you inside VRR with zero ceiling lag.` });
       }
-      if (forceFifo && cfg.inGameCap > 0 && inGamePeriod >= gsPeriod) {
+      if (forceFifo && cfg.inGameCap > 0 && inGamePeriod >= gsPeriod - 1e-3 && hwPeriod < gsPeriod - 1e-3) {
         notes.push({ level: 'success', title: 'In-Game Cap prevents Gamescope FIFO flood', text: 'Because your In-Game Cap sleeps before polling input at or below the SteamOS limit, the swapchain never piles up behind older frames.' });
       }
       if (gpuBound && fifoFrames === 0) {
-        notes.push({ level: 'info', title: 'GPU-saturated (~99% load)', text: `GPU render (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck. With default maxFrameLatency, CPU queues commands ahead of the GPU; capping slightly below ~${(1000 / hwPeriod).toFixed(0)} FPS or using maxFrameLatency = 1 trims GPU render-queue lag.` });
+        notes.push({
+          level: 'info',
+          title: 'GPU-saturated (~99% load)',
+          text: cfg.maxFrameLatency === 1
+            ? `GPU render (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, while DXVK maxFrameLatency = 1 keeps the GPU render queue at 0 ms.`
+            : `GPU render (${gpu.toFixed(1)} ms) is slower than CPU (${cpu.toFixed(1)} ms) and is the bottleneck, queueing +${gpuQueueDelay.toFixed(1)} ms ahead of the GPU. Capping slightly below ~${(1000 / hwPeriod).toFixed(0)} FPS or setting maxFrameLatency = 1 eliminates this queue.`
+        });
       } else if (cpuBound && fifoFrames === 0) {
         notes.push({ level: 'info', title: 'CPU-limited workload', text: `CPU simulation (${cpu.toFixed(1)} ms) is slower than or equal to GPU (${gpu.toFixed(1)} ms), so the GPU finishes early and stays idle between frames—no GPU render queue builds up.` });
       }
@@ -968,10 +975,11 @@
             text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
           });
         } else if (fifoCause === 'vsync_ceiling') {
+          const switchHint = cfg.hz < 120 ? ', or switch the LG C1 to 120 Hz' : '';
           notes.push({
             level: 'warning',
             title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
-            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game, or switch the LG C1 to 120 Hz.`
+            text: `Your game renders faster (${(1000 / hwPeriod).toFixed(0)} FPS) than your ${cfg.hz} Hz refresh rate with In-Game VSync ON and no lower cap, leaving ${fifoFramesAfterGpu} queued frame${fifoFramesAfterGpu > 1 ? 's' : ''} ahead after GPU render (+${fifoWait.toFixed(1)} ms). Set DXVK maxFrameLatency = 1, cap FPS below ${cfg.hz} Hz in-game${switchHint}.`
           });
         } else if (fifoCause === 'vrr_ceiling') {
           notes.push({
@@ -1003,7 +1011,7 @@
         pollWait: poll - pressMs,
         cpu, gpu, gpuQueueDelay, vblankWait, fifoWait,
         fifoFrames, fifoFramesAfterGpu, fifoInterval, fifoCause,
-        flipType, tears, effPeriod, achievedFps, latency, notes
+        flipType, tears, vrrAtCeiling, effPeriod, achievedFps, latency, notes
       };
     }
 
@@ -1021,7 +1029,7 @@
           if (base.tears) {
             // Worst async tear: beam just passed 50% screen height, forcing ~full scanout to hit center
             phase = (((base.flip - 0.505 * vblank) % vblank) + vblank) % vblank;
-          } else if (base.flipType === 'Normal' || (base.flipType === 'VRR' && base.effPeriod <= vblank + 0.15)) {
+          } else if (base.flipType === 'Normal' || (base.flipType === 'VRR' && base.vrrAtCeiling)) {
             // Worst vblank phase: GPU finishes right after a vblank boundary, waiting almost a full vblank
             phase = (((base.gpuEnd - 0.02) % vblank) + vblank) % vblank;
           }
