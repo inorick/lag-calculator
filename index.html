@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TV Input Delay Simulator</title>
+  <title>Steam Deck → LG C1 Frame Pipeline &amp; Latency Simulator</title>
   <style>
     :root {
       --bg: #f6f7f9;
@@ -317,161 +317,53 @@
       top: 8px;
       z-index: 40;
       display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 7px;
-      padding: 9px 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
     }
 
-    .metrics-group {
-      width: 100%;
+    .metric-delay {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px 10px;
-    }
-
-    .metric-inline {
-      display: flex;
       align-items: baseline;
-      gap: 5px;
-      white-space: nowrap;
+      gap: 4px 6px;
+      min-width: 0;
     }
 
-    .metric-divider {
-      width: 1px;
-      height: 18px;
-      background: var(--border);
-      flex-shrink: 0;
-    }
-
-    .metric-label {
-      font-size: 11px;
+    .metric-prefix,
+    .metric-sub {
+      font-size: 13px;
       color: var(--muted);
-      line-height: 1.2;
     }
 
-    .metric-big {
+    .metric-val {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .metric-worst {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .metric-fps {
       font-size: 15px;
       font-weight: 700;
       color: var(--text);
-      line-height: 1.2;
-    }
-
-    .metric-med {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--text);
-      line-height: 1.2;
-    }
-
-    .mini-breakdown {
-      width: 100%;
-      height: 12px;
-      display: flex;
-      align-items: stretch;
-      gap: 2px;
-    }
-
-    .mini-seg {
-      height: 100%;
-      min-width: 4px;
-      border-radius: 3px;
-      cursor: help;
-      transition: filter 100ms ease;
-    }
-
-    .mini-seg:hover {
-      filter: brightness(1.14);
-    }
-
-    .mini-seg--poll {
-      background: repeating-linear-gradient(
-        -45deg,
-        transparent,
-        transparent 3px,
-        color-mix(in srgb, var(--muted) 42%, transparent) 3px,
-        color-mix(in srgb, var(--muted) 42%, transparent) 4.5px
-      );
-      border: 1px dashed var(--muted);
-    }
-
-    .mini-seg--cpu {
-      background: var(--cpu);
-      opacity: 0.9;
-    }
-
-    .mini-seg--gpu-queue {
-      background: var(--warning);
-      opacity: 0.52;
-    }
-
-    .mini-seg--gpu {
-      background: var(--gpu);
-      opacity: 0.9;
-    }
-
-    .mini-seg--fifo {
-      background: repeating-linear-gradient(
-        45deg,
-        color-mix(in srgb, var(--error) 22%, transparent),
-        color-mix(in srgb, var(--error) 22%, transparent) 4px,
-        color-mix(in srgb, var(--error) 60%, transparent) 4px,
-        color-mix(in srgb, var(--error) 60%, transparent) 7px
-      );
-      border: 1px solid var(--error);
-    }
-
-    .mini-seg--vblank {
-      background: var(--warning);
-      opacity: 0.85;
-    }
-
-    .mini-seg--tv {
-      background: var(--success);
-      opacity: 0.9;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     @media (min-width: 640px) {
-      .metrics-bar { padding: 10px 14px; gap: 8px; }
-      .metrics-group {
-        justify-content: flex-start;
-        gap: 18px;
-      }
-      .metric-inline { gap: 7px; }
-      .metric-divider { height: 22px; }
-      .metric-big { font-size: 19px; }
-      .metric-med { font-size: 16px; }
-      .metric-label { font-size: 12px; }
-      .mini-breakdown { height: 14px; }
-    }
-
-    .graph-metrics {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px 18px;
-      padding-bottom: 10px;
-      margin-bottom: 10px;
-      border-bottom: 1px solid var(--divider);
-    }
-
-    .graph-metrics .metric-divider {
-      height: 28px;
-    }
-
-    .flip-pill {
-      display: inline-block;
-      margin-top: 2px;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      color: var(--text);
+      .metric-prefix,
+      .metric-sub,
+      .metric-worst { font-size: 14px; }
+      .metric-val { font-size: 19px; }
+      .metric-fps { font-size: 16px; }
     }
 
     .legend-bar {
@@ -654,25 +546,20 @@
     <!-- Header -->
     <header class="header">
       <div>
-        <h1>TV Input Delay Simulator</h1>
-        <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and TV settings to trace how input moves from poll to screen.</p>
+        <h1>Steam Deck → LG C1 Frame Pipeline Simulator</h1>
+        <p>Toggle real In-Game, SteamOS (Gamescope), DXVK, and LG C1 settings to trace how input moves from poll to screen.</p>
       </div>
     </header>
 
     <!-- Live Metrics (Sticky) -->
     <section class="card metrics-bar">
-      <div class="metrics-group">
-        <div class="metric-inline">
-          <span class="metric-label">Avg Delay</span>
-          <span id="metric-avg" class="metric-big mono">30 ms</span>
-        </div>
-        <div class="metric-divider"></div>
-        <div class="metric-inline">
-          <span class="metric-label">Achieved FPS</span>
-          <span id="metric-fps" class="metric-big mono">120.0 FPS</span>
-        </div>
+      <div class="metric-delay">
+        <span class="metric-prefix">Delay</span>
+        <span id="metric-avg" class="metric-val mono">30 ms</span>
+        <span class="metric-sub">avg.</span>
+        <span id="metric-worst" class="metric-worst mono">(+8 ms worst)</span>
       </div>
-      <div id="header-breakdown-bar" class="mini-breakdown" aria-label="Average delay breakdown"></div>
+      <div id="metric-fps" class="metric-fps mono">120 FPS</div>
     </section>
 
     <!-- Toggleable Settings Panels -->
@@ -795,13 +682,13 @@
         </div>
       </div>
 
-      <!-- Panel 3: TV & DXVK -->
+      <!-- Panel 3: LG C1 & DXVK -->
       <div class="card panel">
-        <div class="panel-title">3. TV &amp; DXVK</div>
+        <div class="panel-title">3. LG C1 &amp; DXVK</div>
 
         <div class="field">
-          <div class="field-label">TV Output Refresh</div>
-          <div class="seg-grid cols-2" role="group" aria-label="TV Refresh Rate">
+          <div class="field-label">LG C1 Output Refresh</div>
+          <div class="seg-grid cols-2" role="group" aria-label="LG C1 Refresh Rate">
             <button class="seg-btn" data-group="hz" data-val="60" data-active="false">60 Hz (16.7 ms)</button>
             <button class="seg-btn" data-group="hz" data-val="120" data-active="true">120 Hz (8.3 ms)</button>
           </div>
@@ -825,18 +712,6 @@
 
     <!-- Main Single-Config Multi-Lane Pipeline Graph -->
     <section class="card">
-      <div class="graph-metrics">
-        <div>
-          <div class="metric-label">Worst-Case → Screen</div>
-          <div id="metric-current" class="metric-big mono">38.3 ms</div>
-        </div>
-        <div class="metric-divider"></div>
-        <div>
-          <div class="metric-label">Gamescope Flip Mode</div>
-          <div id="metric-flip" class="flip-pill mono">FlipType::Normal</div>
-        </div>
-      </div>
-
       <div class="legend-bar">
         <div class="legend-items">
           <span class="legend-item"><span class="swatch" style="border: 1px dashed var(--error)"></span>Press (0 ms)</span>
@@ -845,7 +720,7 @@
           <span class="legend-item"><span class="swatch" style="background: var(--gpu)"></span>GPU</span>
           <span class="legend-item"><span class="swatch" style="background: var(--warning)"></span>VBlank Wait</span>
           <span class="legend-item"><span class="swatch" style="background: var(--error)"></span>FIFO Queue</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>TV Scanout</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--success)"></span>LG C1 Scanout</span>
         </div>
         <span>Hover/tap any block for timing • Worst-case input timing</span>
       </div>
@@ -1062,10 +937,10 @@
         notes.push({ level: 'info', title: `System Limiter (${cfg.sysLimit} FPS) capped by ${cfg.hz} Hz refresh`, text: `In steamcompmgr.cpp:7369, nRefreshHz > nTargetFPS is false, so Gamescope paces at native ${cfg.hz} Hz (divisor 1) while still forcing FIFO.` });
       }
       if (!cfg.vrr && cfg.hz === 60 && cfg.inGameCap === 40 && !forceFifo && Math.abs(achievedFps - 40) < 0.5) {
-        notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch TV Output to 120 Hz for smooth 3:3 pacing.' });
+        notes.push({ level: 'warning', title: '40 FPS judder on 60 Hz fixed refresh', text: '40 FPS does not divide evenly into 60 Hz (1.5 refreshes/frame), creating alternating 16.7 ms / 33.3 ms judder. Switch LG C1 Output to 120 Hz for smooth 3:3 pacing.' });
       }
       if (cfg.vrr && achievedFps < 40) {
-        notes.push({ level: 'warning', title: 'Below TV 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
+        notes.push({ level: 'warning', title: 'Below LG C1 40 Hz VRR floor (LFC active)', text: `At ${achievedFps.toFixed(0)} FPS, Low Framerate Compensation doubles the signal refresh. Crossing this 40 Hz boundary is a common trigger for HDMI dropouts on DP-to-HDMI docks.` });
       }
       if (vrrAtCeiling) {
         notes.push({ level: 'info', title: 'Hitting the VRR max-Hz ceiling', text: `At ${achievedFps.toFixed(0)} FPS on ${cfg.hz} Hz VRR, frames hit the top of the VRR window. Capping 3–4 FPS below max Hz (e.g., ${cfg.hz - 4} FPS in-game) keeps you inside VRR with zero ceiling lag.` });
@@ -1092,7 +967,7 @@
             text: `Because the game has no lower in-game cap, it renders ahead until Gamescope's forced FIFO queue fills (+${fifoWait.toFixed(1)} ms). Use an In-Game FPS Cap (with System Limiter Off) or set DXVK maxFrameLatency = 1 to shrink this queue.`
           });
         } else if (fifoCause === 'vsync_ceiling') {
-          const switchHint = cfg.hz < 120 ? ', or switch the TV to 120 Hz' : '';
+          const switchHint = cfg.hz < 120 ? ', or switch the LG C1 to 120 Hz' : '';
           notes.push({
             level: 'warning',
             title: `Uncapped VSync FIFO backlog (${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued after GPU)`,
@@ -1181,30 +1056,13 @@
       const freeRunning = probe.fifoFrames === 0;
       const span = Math.max(probe.effPeriod, vblank, probe.fifoInterval || 0) * 6;
       const samples = 180;
-      let latency = 0, pollWait = 0, cpu = 0, gpuQueueDelay = 0, gpu = 0, fifoWait = 0, vblankWait = 0, tvScan = 0;
+      let sum = 0;
       for (let i = 0; i < samples; i++) {
         const pressMs = ((i + 0.5) / samples) * span;
         const phase = freeRunning ? (((i * 0.61803398875) % 1) * vblank) : 0;
-        const s = simulate(cfg, pressMs, phase);
-        latency += s.latency;
-        pollWait += s.pollWait;
-        cpu += s.cpu;
-        gpuQueueDelay += s.gpuQueueDelay;
-        gpu += s.gpu;
-        fifoWait += s.fifoWait;
-        vblankWait += s.vblankWait;
-        tvScan += TV_PROC_MS + s.centerScanOffset;
+        sum += simulate(cfg, pressMs, phase).latency;
       }
-      return {
-        latency: latency / samples,
-        pollWait: pollWait / samples,
-        cpu: cpu / samples,
-        gpuQueueDelay: gpuQueueDelay / samples,
-        gpu: gpu / samples,
-        fifoWait: fifoWait / samples,
-        vblankWait: vblankWait / samples,
-        tvScan: tvScan / samples
-      };
+      return sum / samples;
     }
 
     function svgEl(tag, attrs = {}, textContent = null) {
@@ -1285,13 +1143,14 @@
       }
       syncWorkloadPresetButtons();
 
-      document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
-      document.getElementById('metric-avg').textContent = `${avg.latency.toFixed(0)} ms`;
-      document.getElementById('metric-fps').textContent = `${res.achievedFps.toFixed(1)} FPS`;
-
-      const flipEl = document.getElementById('metric-flip');
-      flipEl.textContent = `FlipType::${res.flipType}`;
-      flipEl.style.borderColor = (res.flipType === 'Async' || res.flipType === 'VRR') ? 'var(--success)' : 'var(--border)';
+      const avgRound = Math.round(avg);
+      const worstExtra = Math.max(0, Math.round(res.latency) - avgRound);
+      document.getElementById('metric-avg').textContent = `${avgRound} ms`;
+      document.getElementById('metric-worst').textContent = `(+${worstExtra} ms worst)`;
+      const fpsText = Math.abs(res.achievedFps - Math.round(res.achievedFps)) < 0.05
+        ? `${Math.round(res.achievedFps)} FPS`
+        : `${res.achievedFps.toFixed(1)} FPS`;
+      document.getElementById('metric-fps').textContent = fpsText;
 
       const gridG = document.getElementById('svg-grid');
       const lanesG = document.getElementById('svg-lanes');
@@ -1304,7 +1163,7 @@
         { key: 'engine', label: '1. Input & CPU', sub: `Poll → ${res.cpu.toFixed(1)} ms (${res.effectiveCpuLoad.toFixed(0)}%)` },
         { key: 'gpu',    label: '2. GPU Render',  sub: `${res.gpu.toFixed(1)} ms (${res.effectiveGpuLoad.toFixed(0)}%)` },
         { key: 'sync',   label: '3. Sync / Queue', sub: res.fifoFramesAfterGpu > 0 ? `FIFO (${res.fifoFramesAfterGpu} ahead)` : (res.flipType === 'VRR' ? 'VRR direct flip' : res.flipType === 'Async' ? 'Async immediate' : 'VBlank align') },
-        { key: 'tv',     label: '4. TV Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
+        { key: 'tv',     label: '4. LG C1 Scanout', sub: `${state.hz} Hz • ${res.scanDur.toFixed(1)} ms sweep` }
       ];
 
       const LANE_H = 56;
@@ -1496,7 +1355,7 @@
           lanesG.appendChild(svgEl('rect', {
             x: tx1, y: barY + 1, width: Math.max(4, tx2 - tx1), height: barH - 2, rx: 4,
             fill: 'var(--success)', 'fill-opacity': 0.88,
-            ...tipAttrs('TV Scanout', res.scanDur, res.scanStart, res.scanStart + res.scanDur, 'var(--success)', tvDesc)
+            ...tipAttrs('LG C1 Scanout', res.scanDur, res.scanStart, res.scanStart + res.scanDur, 'var(--success)', tvDesc)
           }));
           const midX = xForMs(res.mid);
           lanesG.appendChild(svgEl('circle', {
@@ -1546,7 +1405,7 @@
         'font-size': '12',
         'font-weight': '600',
         'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace'
-      }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.latency.toFixed(0)} ms)`));
+      }, `Worst-Case Input → Screen: ${res.latency.toFixed(1)} ms (avg ${avg.toFixed(0)} ms)`));
 
       const px = xForMs(0);
       overlayG.appendChild(svgEl('line', {
@@ -1578,21 +1437,6 @@
             ${p.label}: ${p.ms.toFixed(1)}ms
           </span>
         `).join('');
-
-      const avgParts = [
-        ...(avg.pollWait > 0.3 ? [{ label: 'Poll Wait', ms: avg.pollWait, color: 'var(--muted)', cls: 'mini-seg--poll', desc: 'Average wait between button press and the next game input poll.' }] : []),
-        { label: 'CPU', ms: avg.cpu, color: 'var(--cpu)', cls: 'mini-seg--cpu', desc: 'Game polls input, updates physics/logic, and submits GPU draw commands.' },
-        ...(avg.gpuQueueDelay > 0.3 ? [{ label: 'GPU Queue', ms: avg.gpuQueueDelay, color: 'var(--warning)', cls: 'mini-seg--gpu-queue', desc: 'Commands wait behind the previous frame while GPU is saturated.' }] : []),
-        { label: 'GPU', ms: avg.gpu, color: 'var(--gpu)', cls: 'mini-seg--gpu', desc: 'GPU rasterizes and shades the frame into a swapchain buffer.' },
-        ...(avg.fifoWait > 0.3 ? [{ label: 'FIFO Backlog', ms: avg.fifoWait, color: 'var(--error)', cls: 'mini-seg--fifo', desc: 'Frame waits behind older queued frames in the FIFO swapchain.' }] : []),
-        ...(avg.vblankWait > 0.3 ? [{ label: 'VBlank Wait', ms: avg.vblankWait, color: 'var(--warning)', cls: 'mini-seg--vblank', desc: 'Average wait for the next display refresh boundary to flip tear-free.' }] : []),
-        { label: res.tears ? 'TV + Scan to Mid' : 'TV Proc + ½ Scan', ms: avg.tvScan, color: 'var(--success)', cls: 'mini-seg--tv', desc: 'TV processing delay plus scanout time to screen center.' }
-      ];
-      const avgTotal = avgParts.reduce((acc, p) => acc + p.ms, 0) || 1;
-      document.getElementById('header-breakdown-bar').innerHTML = avgParts.map(p => {
-        const pct = Math.round((p.ms / avgTotal) * 100);
-        return `<div class="mini-seg ${p.cls} tip-block" style="flex-grow:${p.ms.toFixed(3)};flex-basis:0" data-tip-title="${p.label} (avg)" data-tip-dur="${p.ms.toFixed(1)} ms" data-tip-range="${pct}% of ${avg.latency.toFixed(1)} ms avg delay" data-tip-color="${p.color}" data-tip-desc="${p.desc}" aria-label="${p.label}: ${p.ms.toFixed(1)} ms"></div>`;
-      }).join('');
 
       document.getElementById('diagnostics').innerHTML = res.notes.map(n => {
         const borderVar = n.level === 'warning' ? 'var(--warning)' : n.level === 'success' ? 'var(--success)' : 'var(--border)';
@@ -1665,9 +1509,8 @@
       });
     });
 
-    // Block hover / tap tooltips (timeline SVG + header breakdown bar)
+    // SVG block hover / tap tooltips
     const svg = document.getElementById('timeline-svg');
-    const headerBreakdownEl = document.getElementById('header-breakdown-bar');
     const tooltipEl = document.getElementById('block-tooltip');
 
     function hideTooltip() {
@@ -1708,30 +1551,27 @@
       tooltipEl.style.top = `${top}px`;
     }
 
-    const tooltipContainers = [svg, headerBreakdownEl];
-    tooltipContainers.forEach(container => {
-      container.addEventListener('pointerdown', (e) => {
-        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-        if (hitBlock) {
-          showTooltip(hitBlock, e.clientX, e.clientY);
-        } else {
-          hideTooltip();
-        }
-      });
-      container.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch') return;
-        const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
-        if (hitBlock) {
-          showTooltip(hitBlock, e.clientX, e.clientY);
-        } else {
-          hideTooltip();
-        }
-      });
-      container.addEventListener('pointerleave', hideTooltip);
-      container.addEventListener('pointercancel', hideTooltip);
+    svg.addEventListener('pointerdown', (e) => {
+      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+      if (hitBlock) {
+        showTooltip(hitBlock, e.clientX, e.clientY);
+      } else {
+        hideTooltip();
+      }
     });
+    svg.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
+      if (hitBlock) {
+        showTooltip(hitBlock, e.clientX, e.clientY);
+      } else {
+        hideTooltip();
+      }
+    });
+    svg.addEventListener('pointerleave', hideTooltip);
+    svg.addEventListener('pointercancel', hideTooltip);
     document.addEventListener('pointerdown', (e) => {
-      if (!tooltipContainers.some(c => c.contains(e.target))) hideTooltip();
+      if (!svg.contains(e.target)) hideTooltip();
     });
     window.addEventListener('scroll', hideTooltip, { passive: true });
 
