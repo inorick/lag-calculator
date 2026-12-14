@@ -188,6 +188,12 @@
       gap: 6px;
     }
 
+    .field-divider {
+      border-top: 1px dashed var(--divider);
+      padding-top: 10px;
+      margin-top: 2px;
+    }
+
     .field-label {
       font-size: 12px;
       font-weight: 600;
@@ -196,6 +202,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+
+    .field-subnote {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.35;
     }
 
     .seg-grid {
@@ -506,9 +518,9 @@
     <!-- Toggleable Settings Panels -->
     <section class="panels-grid">
 
-      <!-- Panel 1: In-Game Settings -->
+      <!-- Panel 1: In-Game Settings & Simulated Workload -->
       <div class="card panel">
-        <div class="panel-title">1. In-Game Settings</div>
+        <div class="panel-title">1. In-Game &amp; Sim Workload</div>
 
         <div class="field">
           <div class="field-label">In-Game FPS Cap</div>
@@ -529,14 +541,18 @@
           </div>
         </div>
 
-        <div class="field">
-          <div class="field-label">Game Render Time (CPU + GPU)</div>
-          <div class="seg-grid cols-4" role="group" aria-label="Render Time">
-            <button class="seg-btn" data-group="load" data-val="ultra" data-active="false">6 ms</button>
-            <button class="seg-btn" data-group="load" data-val="light" data-active="false">10 ms</button>
-            <button class="seg-btn" data-group="load" data-val="typical" data-active="true">13 ms</button>
-            <button class="seg-btn" data-group="load" data-val="heavy" data-active="false">19 ms</button>
+        <div class="field field-divider">
+          <div class="field-label">
+            <span>Simulated Game Workload</span>
+            <span id="load-tier" class="mono" style="color: var(--muted); font-weight: 500;">Mid 3D (13 ms)</span>
           </div>
+          <div class="seg-grid cols-4" role="group" aria-label="Simulated Game Workload">
+            <button class="seg-btn" data-group="load" data-val="ultra" data-active="false" title="2D / Indie preset: 2.5 ms CPU + 3.5 ms GPU (~233 FPS uncapped)">Indie</button>
+            <button class="seg-btn" data-group="load" data-val="light" data-active="false" title="Light 3D preset: 3.5 ms CPU + 6.5 ms GPU (~137 FPS uncapped)">Light</button>
+            <button class="seg-btn" data-group="load" data-val="typical" data-active="true" title="Mid 3D preset: 4.5 ms CPU + 8.5 ms GPU (~108 FPS uncapped)">Typical</button>
+            <button class="seg-btn" data-group="load" data-val="heavy" data-active="false" title="Heavy 3D preset: 5.5 ms CPU + 13.5 ms GPU (~70 FPS uncapped)">Heavy</button>
+          </div>
+          <div id="load-readout" class="field-subnote mono">CPU 4.5 ms + GPU 8.5 ms • Uncapped max ~108 FPS</div>
         </div>
       </div>
 
@@ -696,10 +712,10 @@
 
   <script>
     const LOADS = {
-      ultra:   { cpu: 2.5, gpu: 3.5, label: '6 ms' },
-      light:   { cpu: 3.5, gpu: 6.5, label: '10 ms' },
-      typical: { cpu: 4.5, gpu: 8.5, label: '13 ms' },
-      heavy:   { cpu: 5.5, gpu: 13.5, label: '19 ms' }
+      ultra:   { cpu: 2.5, gpu: 3.5, label: '6 ms',  tier: '2D / Indie (6 ms)' },
+      light:   { cpu: 3.5, gpu: 6.5, label: '10 ms', tier: 'Light 3D (10 ms)' },
+      typical: { cpu: 4.5, gpu: 8.5, label: '13 ms', tier: 'Mid 3D (13 ms)' },
+      heavy:   { cpu: 5.5, gpu: 13.5, label: '19 ms', tier: 'Heavy 3D (19 ms)' }
     };
 
     const state = {
@@ -966,6 +982,12 @@
 
       const peak = Math.max(res.scanStart + res.scanDur, pinRes ? (pinRes.scanStart + pinRes.scanDur) : 0);
       currentMaxMs = Math.max(180, Math.ceil((peak + 14) / 20) * 20);
+
+      const loadCfg = LOADS[state.load];
+      const maxHwFps = Math.round(1000 / (Math.max(loadCfg.cpu, loadCfg.gpu) + 0.8));
+      document.getElementById('load-tier').textContent = loadCfg.tier;
+      document.getElementById('load-readout').textContent =
+        `CPU ${loadCfg.cpu.toFixed(1)} ms + GPU ${loadCfg.gpu.toFixed(1)} ms • Uncapped max ~${maxHwFps} FPS`;
 
       document.getElementById('press-readout').textContent = `t = ${state.pressMs.toFixed(1)} ms`;
       document.getElementById('metric-current').textContent = `${res.latency.toFixed(1)} ms`;
