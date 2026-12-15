@@ -326,9 +326,10 @@
 
     .metrics-top {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 6px 12px;
     }
 
     .metric-delay {
@@ -355,6 +356,53 @@
       font-size: 13px;
       font-weight: 500;
       color: var(--muted);
+    }
+
+    .metrics-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.2;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .mode-badge.mode-mailbox {
+      color: var(--primary);
+      border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+      background: color-mix(in srgb, var(--primary) 12%, var(--surface-alt));
+    }
+
+    .mode-badge.mode-immediate {
+      color: var(--success);
+      border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+      background: color-mix(in srgb, var(--success) 12%, var(--surface-alt));
+    }
+
+    .mode-badge.mode-fifo {
+      color: var(--error);
+      border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+      background: color-mix(in srgb, var(--error) 12%, var(--surface-alt));
+    }
+
+    .mode-badge.mode-fifo-clean {
+      color: var(--warning);
+      border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+      background: color-mix(in srgb, var(--warning) 12%, var(--surface-alt));
     }
 
     .metric-fps {
@@ -624,7 +672,10 @@
           <span class="metric-sub">avg.</span>
           <span id="metric-worst" class="metric-worst mono">(+8 ms worst)</span>
         </div>
-        <div id="metric-fps" class="metric-fps mono">120 FPS</div>
+        <div class="metrics-right">
+          <span id="metric-present-mode" class="mode-badge mode-mailbox mono tip-block" aria-label="Active Vulkan present mode">Mailbox</span>
+          <div id="metric-fps" class="metric-fps mono">120 FPS</div>
+        </div>
       </div>
       <div id="header-breakdown" class="header-stack" aria-label="Delay composition bar"></div>
     </section>
@@ -1065,6 +1116,29 @@
             : 'No FIFO backlog — the game sleeps before polling input and only waits for the next TV vblank.' });
       }
 
+      let presentMode = 'Mailbox';
+      let presentModeVk = 'VK_PRESENT_MODE_MAILBOX_KHR';
+      let presentModeDesc = 'VSync OFF with Allow Tearing OFF: Gamescope displays the newest completed frame at each VBlank without tearing or FIFO backpressure.';
+      if (forceFifo || cfg.inGameVsync) {
+        presentMode = 'FIFO';
+        presentModeVk = 'VK_PRESENT_MODE_FIFO_KHR';
+        const fifoSource = forceFifo
+          ? 'Gamescope forces FIFO because System Frame Limiter is ON.'
+          : 'In-Game VSync uses FIFO presentation.';
+        const fifoState = fifoFramesAfterGpu > 0
+          ? ` ${fifoFramesAfterGpu} old frame${fifoFramesAfterGpu > 1 ? 's' : ''} queued ahead.`
+          : ' Queue stays empty at this pacing.';
+        presentModeDesc = fifoSource + fifoState;
+      } else if (flipType === 'Async') {
+        presentMode = 'Immediate';
+        presentModeVk = 'VK_PRESENT_MODE_IMMEDIATE_KHR';
+        presentModeDesc = 'VSync OFF + Allow Tearing ON with Direct Scanout: flips immediately mid-scanout (tearing, zero VBlank wait).';
+      } else if (tearingBlockedByOverlay) {
+        presentModeDesc = 'Allow Tearing is blocked by Overlay/Compositing; Gamescope falls back to tear-free Mailbox semantics (latest frame wins, no FIFO backpressure).';
+      } else if (cfg.vrr) {
+        presentModeDesc = 'VSync OFF under VRR uses uncapped non-tearing (Mailbox semantics): flips immediately inside the VRR range and drops excess frames at max Hz.';
+      }
+
       return {
         cfg: { ...cfg },
         pressMs, vblankPhase,
@@ -1074,7 +1148,8 @@
         cpu, gpu, gpuQueueDelay, vblankWait, fifoWait,
         effectiveCpuLoad, effectiveGpuLoad,
         fifoFrames, fifoFramesAfterGpu, fifoInterval, fifoCause,
-        flipType, tears, vrrAtCeiling, effPeriod, achievedFps, latency, notes
+        flipType, presentMode, presentModeVk, presentModeDesc,
+        tears, vrrAtCeiling, effPeriod, achievedFps, latency, notes
       };
     }
 
@@ -1221,6 +1296,25 @@
         ? `${Math.round(res.achievedFps)} FPS`
         : `${res.achievedFps.toFixed(1)} FPS`;
       document.getElementById('metric-fps').textContent = fpsText;
+
+      const modeEl = document.getElementById('metric-present-mode');
+      const modeClass = res.presentMode === 'Immediate'
+        ? 'mode-immediate'
+        : res.presentMode === 'FIFO'
+          ? (res.fifoFramesAfterGpu > 0 ? 'mode-fifo' : 'mode-fifo-clean')
+          : 'mode-mailbox';
+      const modeColor = res.presentMode === 'Immediate'
+        ? 'var(--success)'
+        : res.presentMode === 'FIFO'
+          ? (res.fifoFramesAfterGpu > 0 ? 'var(--error)' : 'var(--warning)')
+          : 'var(--primary)';
+      modeEl.textContent = res.presentMode;
+      modeEl.className = `mode-badge ${modeClass} mono tip-block`;
+      modeEl.setAttribute('data-tip-title', `Present Mode: ${res.presentMode}`);
+      modeEl.setAttribute('data-tip-dur', res.fifoFramesAfterGpu > 0 ? `${res.fifoFramesAfterGpu} queued` : (res.tears ? 'Tearing' : 'Tear-free'));
+      modeEl.setAttribute('data-tip-range', res.presentModeVk);
+      modeEl.setAttribute('data-tip-color', modeColor);
+      modeEl.setAttribute('data-tip-desc', res.presentModeDesc);
 
       const headerSegs = [
         ...(res.pollWait > 0.3 ? [{
@@ -1611,9 +1705,9 @@
       });
     });
 
-    // SVG & header stacked bar hover / tap tooltips
+    // SVG & sticky header hover / tap tooltips
     const svg = document.getElementById('timeline-svg');
-    const headerStack = document.getElementById('header-breakdown');
+    const metricsBar = document.querySelector('.metrics-bar');
     const tooltipEl = document.getElementById('block-tooltip');
 
     function hideTooltip() {
@@ -1654,7 +1748,7 @@
       tooltipEl.style.top = `${top}px`;
     }
 
-    [svg, headerStack].forEach(container => {
+    [svg, metricsBar].forEach(container => {
       container.addEventListener('pointerdown', (e) => {
         const hitBlock = e.target.closest ? e.target.closest('.tip-block') : null;
         if (hitBlock) {
@@ -1676,7 +1770,7 @@
       container.addEventListener('pointercancel', hideTooltip);
     });
     document.addEventListener('pointerdown', (e) => {
-      if (!svg.contains(e.target) && !headerStack.contains(e.target)) hideTooltip();
+      if (!svg.contains(e.target) && !metricsBar.contains(e.target)) hideTooltip();
     });
     window.addEventListener('scroll', hideTooltip, { passive: true });
 
